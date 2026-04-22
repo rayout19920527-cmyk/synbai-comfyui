@@ -1,21 +1,30 @@
 # SYNBAI ComfyUI Notebook — CLAUDE.md
 
-> Claude Code で `synbai_comfyui.ipynb` を開発・保守するための仕様書。
+> Claude Code でノートブック群を開発・保守するための仕様書。
 > このファイルをプロジェクトルートに置いて `claude` コマンドで編集作業を行う。
 
 ---
 
 ## プロジェクト概要
 
-Google Colab 上で ComfyUI を起動し、ブラウザから使えるようにする単一ノートブック (`synbai_comfyui.ipynb`)。SYNBAI の画像生成ワークフローで使用する。メインモデルは **Z-Image Turbo** (Alibaba Tongyi Lab, 6B parameters, 8-step inference)。SDXL / Flux など他モデルも後から追加可能な拡張設計。
+Google Colab 上で ComfyUI を起動し、ブラウザから使えるようにするノートブック群。SYNBAI の画像生成ワークフローで使用する。メインモデルは **Z-Image Turbo** (Alibaba Tongyi Lab, 6B parameters, 8-step inference)。SDXL / Flux など他モデルも後から追加可能な拡張設計。
+
+### ノートブック構成（2ファイル分離）
+
+| ファイル | 用途 | 実行頻度 |
+|---|---|---|
+| `synbai_comfyui_setup.ipynb` | 初回セットアップ・構成変更時 | たまに（初回 or 変更時のみ） |
+| `synbai_comfyui.ipynb` | 日常的な ComfyUI 起動 | Colab を開くたびに毎回 |
+
+**実行順**: 初回は setup → 以降は使用ノートのみ。
 
 ### 設計原則
 
-1. **単一ファイル完結**: ノートブック1つで全機能を提供。外部設定ファイル不要。
+1. **役割分離**: 重いセットアップ（clone / pip / DL）はセットアップノートに隔離。使用ノートは 3〜5 分で起動完了。
 2. **冪等性**: 何度セルを実行しても安全。既存ファイルは自動スキップ。
 3. **宣言的モデル管理**: `MODELS` 辞書を書き換えるだけでモデル追加可能。コード変更不要。
-4. **Drive 完全永続化**: ComfyUI 本体・モデル・output すべて `/MyDrive/SYNBAI_ComfyUI/` 配下。Colab 切断で何も失わない。
-5. **Colab 埋め込み iframe**: トンネル不要。`google.colab.output.serve_kernel_port_as_iframe` で直接 UI 表示。
+4. **Drive 永続化（モデル・画像）**: モデルと生成画像は `/MyDrive/SYNBAI_ComfyUI/` 配下に永続保存。ComfyUI のコードは毎回 `/content/` に復元するため Drive I/O ボトルネックを回避。
+5. **Cloudflare Tunnel**: `cloudflared tunnel` で URL を発行。全行ログ出力で Colab idle 切断を回避。
 
 ---
 
@@ -28,7 +37,7 @@ Google Colab 上で ComfyUI を起動し、ブラウザから使えるように�
 | メインモデル | Z-Image Turbo BF16 (Alibaba Tongyi Lab) |
 | ノード管理 | ComfyUI-Manager (ltdrdata) |
 | ファイル DL | aria2 (16 並列) |
-| UI アクセス | Colab iframe (`google.colab.output`) |
+| UI アクセス | Cloudflare Tunnel (`cloudflared`) |
 | 永続化 | Google Drive マウント |
 
 ### ComfyUI バージョンピンニング
@@ -79,24 +88,30 @@ You are an assistant designed to generate high-quality images based on user prom
 
 ```
 project_root/
-├── CLAUDE.md                  # このファイル
-├── synbai_comfyui.ipynb       # 開発対象のノートブック
-└── README.md                  # (任意) 利用者向けの使い方
+├── CLAUDE.md                        # このファイル
+├── synbai_comfyui_setup.ipynb       # セットアップノート（初回・構成変更時）
+├── synbai_comfyui.ipynb             # 使用ノート（毎セッション）
+└── README.md                        # (任意) 利用者向けの使い方
 ```
 
-### ノートブックのセル構造 (順序厳守)
+### セットアップノート (`synbai_comfyui_setup.ipynb`) のセル構造
 
 | # | 種類 | 役割 |
 |---|---|---|
-| 0 | Markdown | タイトル・使い方 |
+| 0 | Markdown | タイトル・実行タイミング・手順 |
 | 1 | Code | **設定**: `DRIVE_BASE` / `COMFYUI_COMMIT` / `MODELS` / `CUSTOM_NODES` |
-| 2 | Code | GPU 確認 + Drive マウント |
-| 3 | Code | ComfyUI clone + 指定コミットに checkout + `requirements.txt` |
-| 4 | Code | カスタムノードの clone + 各ノードの依存 install |
-| 5 | Code | モデル DL (aria2、既存ファイルはスキップ) |
-| 6 | Markdown | Z-Image Turbo ワークフロー設定メモ + プロンプト形式 |
-| 7 | Code | 公式ワークフロー JSON を `user/default/workflows/` に配置 |
-| 8 | Code | ComfyUI 起動 + iframe 表示 |
+| 2 | Code | GPU 確認 + Drive マウント + ComfyUI clone (`-f` checkout) + カスタムノード 11個 clone |
+| 3 | Code | モデル DL (aria2、既存スキップ・再開対応) |
+| 4 | Code | ワークフロー JSON 配置 + 完了レポート |
+
+### 使用ノート (`synbai_comfyui.ipynb`) のセル構造
+
+| # | 種類 | 役割 |
+|---|---|---|
+| 0 | Markdown | タイトル・使い方（setup.ipynb の案内あり） |
+| 1 | Code | 最小設定: `DRIVE_BASE` / `OUTPUT_BASE` のみ |
+| 2 | Code | GPU 確認 + Drive マウント + **Drive → /content/ rsync** + **pip install（PyPI）** + **モデル symlink** |
+| 3 | Code | ComfyUI 起動 (`/content/ComfyUI`) + Cloudflare Tunnel |
 
 セルの追加・削除・順序変更は慎重に。ユーザーは「上から順に実行する」前提で使う。
 
@@ -104,8 +119,10 @@ project_root/
 
 ## Colab / Drive 前提
 
-- **ルート**: `/content/drive/MyDrive/SYNBAI_ComfyUI/ComfyUI`
-- **output 永続化**: ComfyUI 本体が Drive 上にあるため、`output/` への生成画像書き込みは自動的に Drive に反映される。明示的な sync 処理は不要。
+- **Drive ルート**: `/content/drive/MyDrive/SYNBAI_ComfyUI/`
+- **ComfyUI コード**: セットアップ後は Drive に永続保存（`SYNBAI_ComfyUI/ComfyUI/`）。使用時は `/content/ComfyUI/` に rsync でコピー。
+- **モデル**: Drive の `SYNBAI_ComfyUI/ComfyUI/models/` に永続保存。使用時は `/content/ComfyUI/models/` から Drive へ symlink。
+- **output 永続化**: 使用ノートの起動コマンドで `--output-directory` を Drive の `outputs/YYYY-MM-DD/` に指定。直接 Drive に書き込まれる。
 - **GPU 前提**: T4 (16GB VRAM) で Z-Image Turbo BF16 がギリギリ動く。余裕を持たせたいなら L4 / A100 を推奨。
 - **無料 Colab 不可**: Stable Diffusion 系の実行は Colab 無料枠で制限されている。Colab Pro / Pro+ が実質必須。
 
@@ -118,28 +135,41 @@ Claude Code で編集後、動作確認は Colab 上で行う必要がある(ロ
 ### ノートブック JSON のバリデーション
 
 ```bash
-python -c "import json; json.load(open('synbai_comfyui.ipynb')); print('✅ valid')"
+python -X utf8 -c "
+import json
+for name in ['synbai_comfyui.ipynb', 'synbai_comfyui_setup.ipynb']:
+    json.load(open(name, encoding='utf-8'))
+    print(f'valid: {name}')
+"
 ```
 
 ### セル内容の一覧表示 (debug 用)
 
 ```bash
-python -c "
+python -X utf8 -c "
 import json
-nb = json.load(open('synbai_comfyui.ipynb'))
-for i, c in enumerate(nb['cells']):
-    src = ''.join(c['source'])[:60].replace('\n', ' ')
-    print(f'{i:2d} [{c[\"cell_type\"][:2]}] {src}')
+for name in ['synbai_comfyui_setup.ipynb', 'synbai_comfyui.ipynb']:
+    nb = json.load(open(name, encoding='utf-8'))
+    print(f'=== {name} ({len(nb[\"cells\"])} cells) ===')
+    for i, c in enumerate(nb['cells']):
+        src = ''.join(c['source'])[:60].replace('\n', ' ')
+        print(f'{i:2d} [{c[\"cell_type\"][:2]}] {src}')
 "
 ```
 
 ### Colab 上での実機テスト手順
 
-1. `synbai_comfyui.ipynb` を Google Drive にアップロード
-2. Colab で開く → ランタイムを T4 GPU に設定
-3. セル1〜7 を順次実行
-4. セル7 が起動中のまま下に UI が iframe で出ることを確認
-5. UI 上で `Workflow → Browse Templates → Z-Image` を開いて Queue Prompt → 画像生成成功を確認
+**初回:**
+1. `synbai_comfyui_setup.ipynb` と `synbai_comfyui.ipynb` を Google Drive にアップロード
+2. Colab で `synbai_comfyui_setup.ipynb` を開く → T4 GPU に設定
+3. セル1〜4 を順次実行（15〜30 分）
+4. Drive に `ComfyUI/` と `models/` が作成されていることを確認
+
+**毎回（2回目以降）:**
+1. Colab で `synbai_comfyui.ipynb` を開く → T4 GPU に設定
+2. セル1〜3 を順次実行（3〜5 分）
+3. Cloudflare URL が表示されたら開く
+4. UI 上で `z_image_turbo_official.json` を読み込み → Queue Prompt → 画像生成成功を確認
 
 ---
 
@@ -147,7 +177,7 @@ for i, c in enumerate(nb['cells']):
 
 ### 新しいモデルを追加する
 
-セル1の `MODELS` 辞書にエントリを追加するだけ。コード本体の変更は不要。
+**setup.ipynb** のセル1の `MODELS` 辞書にエントリを追加して、セル5を再実行。コード本体の変更は不要。
 
 #### パターン A: separated 型 (Z-Image, Flux)
 
@@ -197,7 +227,7 @@ UNET / text encoder / VAE が別ファイル:
 
 ### カスタムノードの追加
 
-セル1の `CUSTOM_NODES` リストに GitHub URL を追加 → セル4 を再実行。
+**setup.ipynb** のセル1の `CUSTOM_NODES` リストに GitHub URL を追加 → setup.ipynb のセル2を再実行。
 
 ### Civitai モデルの DL
 
@@ -222,6 +252,7 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **API キー・認証トークンをノートブックにハードコード**: Civitai / HuggingFace のトークンが必要になったら Colab Secrets (`google.colab.userdata`) 経由で読む。
 - **無断で `google.colab.output.serve_kernel_port_as_iframe` 以外のトンネル方式を追加しない**: ユーザーは iframe 方式を希望している。Cloudflare Tunnel / ngrok を足すなら明示的な指示があったときのみ。
 - **不適切コンテンツ生成向けのデフォルトワークフロー・LoRA・wildcards をコミットしない**: このノートブックは商用ポスター・一般ビジュアル生成用途。
+- **ComfyUI-Manager UI の「pip install -U --pre comfyui-manager と `--enable-manager` で再起動」誘導メッセージに従わない**: commit `873de5f` では pip 方式の Manager は動作しない。問題のあるノードは `custom_nodes/{name}` を削除して setup.ipynb セル2 を再実行する。
 
 ---
 
