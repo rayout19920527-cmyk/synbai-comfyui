@@ -78,9 +78,22 @@ You are an assistant designed to generate high-quality images based on user prom
 
 このプレフィックスを付けないとプロンプト追従が大幅に悪化する。公式テンプレートにもこの形式で記載されている。
 
-### 公式ワークフローの同梱
+### 同梱ワークフロー
 
-セル7 (workflow配置セル) で `z_image_turbo_official.json` を `ComfyUI/user/default/workflows/` に自動配置する。起動後 UI の `Workflow → Open` から読み込み可能。
+セル4 (ワークフロー配置セル) で以下2本を `ComfyUI/user/default/workflows/` に自動配置する。
+両方ともノート内に JSON 文字列として埋め込まれており、外部ファイルは不要。
+
+| ファイル | 変数名 | 用途 |
+|---|---|---|
+| `z_image_turbo_official.json` | `Z_IMAGE_WORKFLOW` | 公式の最小構成テンプレ（動作確認用） |
+| `yahuoku2.json` | `YAHUOKU2_WORKFLOW` | 案件用（LoRA 3枚 + ImpactWildcardProcessor + ModelSamplingAuraFlow shift=3） |
+
+起動後 UI の `Workflow → Open` から読み込み可能。
+
+**`yahuoku2.json` を更新したい時:**
+1. ローカル ComfyUI でワークフローを編集 → Export（`yahuoku2.json` 上書き）
+2. Claude Code に「yahuoku2 更新したからノート更新して」と依頼（セル4 の `YAHUOKU2_WORKFLOW` を再埋め込み）
+3. Drive に `synbai_comfyui_setup.ipynb` を再アップロード → セル4 を再実行
 
 ---
 
@@ -99,17 +112,17 @@ project_root/
 | # | 種類 | 役割 |
 |---|---|---|
 | 0 | Markdown | タイトル・実行タイミング・手順 |
-| 1 | Code | **設定**: `DRIVE_BASE` / `COMFYUI_COMMIT` / `MODELS` / `CUSTOM_NODES` |
+| 1 | Code | **設定**: `DRIVE_KIND` / `SHARED_DRIVE_NAME` / `PROJECT_DIR` → `DRIVE_BASE` 自動生成 / `COMFYUI_COMMIT` / `MODELS` / `CUSTOM_NODES` |
 | 2 | Code | GPU 確認 + Drive マウント + ComfyUI clone (`-f` checkout) + カスタムノード 11個 clone |
 | 3 | Code | モデル DL (aria2、既存スキップ・再開対応) |
-| 4 | Code | ワークフロー JSON 配置 + 完了レポート |
+| 4 | Code | ワークフロー JSON 配置（`Z_IMAGE_WORKFLOW` + `YAHUOKU2_WORKFLOW` 埋め込み）+ 完了レポート |
 
 ### 使用ノート (`synbai_comfyui.ipynb`) のセル構造
 
 | # | 種類 | 役割 |
 |---|---|---|
 | 0 | Markdown | タイトル・使い方（setup.ipynb の案内あり） |
-| 1 | Code | 最小設定: `DRIVE_BASE` / `OUTPUT_BASE` のみ |
+| 1 | Code | **設定**: `DRIVE_KIND` / `SHARED_DRIVE_NAME` / `PROJECT_DIR` → `DRIVE_BASE` / `OUTPUT_BASE` 自動生成 |
 | 2 | Code | GPU 確認 + Drive マウント + **Drive → /content/ rsync** + **pip install（PyPI）** + **モデル symlink** |
 | 3 | Code | ComfyUI 起動 (`/content/ComfyUI`) + Cloudflare Tunnel |
 
@@ -119,9 +132,25 @@ project_root/
 
 ## Colab / Drive 前提
 
-- **Drive ルート**: `/content/drive/MyDrive/SYNBAI_ComfyUI/`
-- **ComfyUI コード**: セットアップ後は Drive に永続保存（`SYNBAI_ComfyUI/ComfyUI/`）。使用時は `/content/ComfyUI/` に rsync でコピー。
-- **モデル**: Drive の `SYNBAI_ComfyUI/ComfyUI/models/` に永続保存。使用時は `/content/ComfyUI/models/` から Drive へ symlink。
+### Drive の選択（セル1 の `DRIVE_KIND` で切替）
+
+| `DRIVE_KIND` | 保存先パス | 用途 |
+|---|---|---|
+| `"mydrive"`（デフォルト） | `/content/drive/MyDrive/{PROJECT_DIR}/` | 自分の MyDrive |
+| `"shareddrive"` | `/content/drive/Shareddrives/{SHARED_DRIVE_NAME}/{PROJECT_DIR}/` | Google 共有ドライブ（Workspace） |
+| `"custom"` | 任意（直接 `DRIVE_BASE` を書く） | rclone マウント等 |
+
+**共有ドライブ利用時の注意:**
+- Colab のマウントパスは `Shareddrives`（一語、スペースなし）。`Shared drives` と書くとパスが通らない。
+- 共有ドライブのメンバー登録 + 編集権限が必須。
+- `DRIVE_KIND` / `SHARED_DRIVE_NAME` / `PROJECT_DIR` は **setup と usage の両方のセル1 を同じ値**にすること。片方だけ変えると別 Drive/フォルダに分裂する。
+- マウント直後に共有ドライブの存在チェックを実行し、失敗時は利用可能なドライブ一覧を表示する。
+
+### ファイル保存場所
+
+- **Drive ルート**: `DRIVE_BASE`（= `{Drive種別}/{PROJECT_DIR}/`）。デフォルトは `/content/drive/MyDrive/SYNBAI_ComfyUI/`
+- **ComfyUI コード**: セットアップ後は Drive に永続保存（`DRIVE_BASE/ComfyUI/`）。使用時は `/content/ComfyUI/` に rsync でコピー。
+- **モデル**: Drive の `DRIVE_BASE/ComfyUI/models/` に永続保存。使用時は `/content/ComfyUI/models/` から Drive へ symlink。
 - **output 永続化**: 使用ノートの起動コマンドで `--output-directory` を Drive の `outputs/YYYY-MM-DD/` に指定。直接 Drive に書き込まれる。
 - **GPU 前提**: T4 (16GB VRAM) で Z-Image Turbo BF16 がギリギリ動く。余裕を持たせたいなら L4 / A100 を推奨。
 - **無料 Colab 不可**: Stable Diffusion 系の実行は Colab 無料枠で制限されている。Colab Pro / Pro+ が実質必須。
@@ -248,6 +277,8 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 ## してはいけないこと
 
 - **`COMFYUI_COMMIT` を確認なしに master / HEAD に戻さない**: `comfy_aimdo` バグ再発の可能性。
+- **`yahuoku2.json` を Drive に直置きする運用に戻さない**: セル4 の `YAHUOKU2_WORKFLOW` 埋め込みが正。外部ファイル参照に戻すと Drive にアップロード忘れ・古いバージョン参照のリスクが復活する。更新時は必ずノートに再埋め込みする。
+- **`DRIVE_KIND` / `SHARED_DRIVE_NAME` / `PROJECT_DIR` を setup と usage の片方だけ書き換えない**: 両ノートのセル1 は常に同じ値にする。不一致になると setup と usage が別 Drive/フォルダを参照し、ComfyUI が見つからないエラーになる。
 - **ComfyUI フォルダ内のファイルを Python から書き換える**: カスタムノードや ComfyUI 本体のコードは Manager 経由で管理する。ノートブックからパッチを当てる処理は入れない。
 - **API キー・認証トークンをノートブックにハードコード**: Civitai / HuggingFace のトークンが必要になったら Colab Secrets (`google.colab.userdata`) 経由で読む。
 - **無断で `google.colab.output.serve_kernel_port_as_iframe` 以外のトンネル方式を追加しない**: ユーザーは iframe 方式を希望している。Cloudflare Tunnel / ngrok を足すなら明示的な指示があったときのみ。
@@ -262,7 +293,7 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - [ ] 起動時に VRAM 使用量を nvidia-smi でモニタリングするセル
 - [ ] SYNBAI ThPilot からの画像生成 API 連携 (ComfyUI の `/prompt` エンドポイント叩く)
 - [ ] 生成画像を AWS S3 (`synbai-thpilot-uploads`) に自動アップロードするオプション
-- [ ] ワークフロー JSON をバージョン管理するための `workflows/` ディレクトリ
+- [x] ワークフロー JSON をバージョン管理（`Z_IMAGE_WORKFLOW` / `YAHUOKU2_WORKFLOW` としてノートに埋め込み済み）
 - [ ] Prompt テンプレートの外部ファイル化 (`prompts/*.txt`)
 
 実装する際は、この CLAUDE.md も同時に更新する。
