@@ -23,7 +23,7 @@ Google Colab 上で ComfyUI を起動し、ブラウザから使えるように�
 1. **役割分離**: 重いセットアップ（clone / pip / DL）はセットアップノートに隔離。使用ノートは 3〜5 分で起動完了。
 2. **冪等性**: 何度セルを実行しても安全。既存ファイルは自動スキップ。
 3. **宣言的モデル管理**: `MODELS` 辞書を書き換えるだけでモデル追加可能。コード変更不要。
-4. **Drive 永続化（モデル・画像）**: モデルと生成画像は `/MyDrive/SYNBAI_ComfyUI/` 配下に永続保存。ComfyUI のコードは毎回 `/content/` に復元するため Drive I/O ボトルネックを回避。
+4. **Drive 永続化（モデル・画像）**: モデルと生成画像は `/MyDrive/SYNBAI_ComfyUI/` 配下に永続保存。ComfyUI のコードは `comfyui_bundle.tar.zst` として Drive に保存し、使用時に `/content/` へ展開（1 ファイルの sequential read で Drive I/O ボトルネックを回避）。
 5. **Cloudflare Tunnel**: `cloudflared tunnel` で URL を発行。全行ログ出力で Colab idle 切断を回避。
 
 ---
@@ -115,7 +115,7 @@ project_root/
 | 1 | Code | **設定**: `DRIVE_KIND` / `SHARED_DRIVE_NAME` / `PROJECT_DIR` → `DRIVE_BASE` 自動生成 / `COMFYUI_COMMIT` / `MODELS` / `CUSTOM_NODES` |
 | 2 | Code | GPU 確認 + Drive マウント + ComfyUI clone (`-f` checkout) + カスタムノード 11個 clone |
 | 3 | Code | モデル DL (aria2、既存スキップ・再開対応) |
-| 4 | Code | ワークフロー JSON 配置（`Z_IMAGE_WORKFLOW` + `YAHUOKU2_WORKFLOW` 埋め込み）+ 完了レポート |
+| 4 | Code | ワークフロー JSON 配置（`Z_IMAGE_WORKFLOW` + `YAHUOKU2_WORKFLOW` 埋め込み）+ **tar bundle 作成**（`comfyui_bundle.tar.zst`）+ 完了レポート |
 
 ### 使用ノート (`synbai_comfyui.ipynb`) のセル構造
 
@@ -123,7 +123,7 @@ project_root/
 |---|---|---|
 | 0 | Markdown | タイトル・使い方（setup.ipynb の案内あり） |
 | 1 | Code | **設定**: `DRIVE_KIND` / `SHARED_DRIVE_NAME` / `PROJECT_DIR` → `DRIVE_BASE` / `OUTPUT_BASE` 自動生成 |
-| 2 | Code | GPU 確認 + Drive マウント + **Drive → /content/ rsync** + **pip install（PyPI）** + **モデル symlink** |
+| 2 | Code | GPU 確認 + Drive マウント + **bundle 展開**（`comfyui_bundle.tar.zst` → `/content/`、rsync 廃止）+ **pip install 統合1回** + **モデル symlink** |
 | 3 | Code | ComfyUI 起動 (`/content/ComfyUI`) + Cloudflare Tunnel |
 
 セルの追加・削除・順序変更は慎重に。ユーザーは「上から順に実行する」前提で使う。
@@ -149,7 +149,7 @@ project_root/
 ### ファイル保存場所
 
 - **Drive ルート**: `DRIVE_BASE`（= `{Drive種別}/{PROJECT_DIR}/`）。デフォルトは `/content/drive/MyDrive/SYNBAI_ComfyUI/`
-- **ComfyUI コード**: セットアップ後は Drive に永続保存（`DRIVE_BASE/ComfyUI/`）。使用時は `/content/ComfyUI/` に rsync でコピー。
+- **ComfyUI コード**: セットアップ後は Drive に永続保存（`DRIVE_BASE/ComfyUI/`）。また `comfyui_bundle.tar.zst` としても保存。使用時は bundle を `/content/` に展開（rsync 廃止）。
 - **モデル**: Drive の `DRIVE_BASE/ComfyUI/models/` に永続保存。使用時は `/content/ComfyUI/models/` から Drive へ symlink。
 - **output 永続化**: 使用ノートの起動コマンドで `--output-directory` を Drive の `outputs/YYYY-MM-DD/` に指定。直接 Drive に書き込まれる。
 - **GPU 前提**: T4 (16GB VRAM) で Z-Image Turbo BF16 がギリギリ動く。余裕を持たせたいなら L4 / A100 を推奨。
