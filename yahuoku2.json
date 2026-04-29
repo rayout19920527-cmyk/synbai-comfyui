@@ -2,7 +2,7 @@
   "id": "84b0ae6b-2a19-44b8-8aeb-50a6d711eaa8",
   "revision": 0,
   "last_node_id": 130,
-  "last_link_id": 140,
+  "last_link_id": 141,
   "nodes": [
     {
       "id": 17,
@@ -1484,7 +1484,9 @@
         {
           "name": "SAM_MODEL",
           "type": "SAM_MODEL",
-          "links": []
+          "links": [
+            141
+          ]
         }
       ],
       "properties": {
@@ -1748,7 +1750,7 @@
         {
           "name": "sam_model_opt",
           "type": "SAM_MODEL",
-          "link": null
+          "link": 141
         }
       ],
       "outputs": [
@@ -2082,6 +2084,14 @@
       43,
       0,
       "IMAGE"
+    ],
+    [
+      141,
+      121,
+      0,
+      130,
+      32,
+      "SAM_MODEL"
     ]
   ],
   "groups": [],
