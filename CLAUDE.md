@@ -48,6 +48,24 @@ Google Colab 上で ComfyUI を起動し、ブラウザから使えるように�
 - `873de5f` はそれ以前かつ Z-Image Turbo 対応後(2025年11月末以降)の安定コミット。
 - 新コミットに上げる場合は、Colab T4 環境で `python main.py` が起動することを必ず確認する。
 
+### VRAM プロファイル
+
+使用ノート セル3 は **GPU を自動判定** して `--lowvram` を出し分ける（`nvidia-smi` で VRAM ≥ 22GB ならデフォルト、未満なら `--lowvram`）。
+
+| GPU | VRAM | 自動判定結果 | 推奨モデル |
+|---|---|---|---|
+| T4 (Colab Pro) | 16 GB | `--lowvram` | BF16（不安定なら FP8 へ切替） |
+| **L4 (Colab Pro+)** | **24 GB** | **デフォルト（推奨）** | BF16（高速モード） |
+| A100 (Colab Pro+) | 40 GB | デフォルト | BF16 |
+
+**推奨は L4**: T4 では VRAM 4GB 不足で `--lowvram` の swap オーバーヘッドが入る。L4 24GB ならデフォルトで動き、Z-Image Turbo の 8 ステップ高速生成が本来の速度で動作する。
+
+**T4 + BF16 が頻繁にクラッシュする場合の FP8 切替手順:**
+1. setup.ipynb セル1 で `z_image_turbo` を `enabled=False`、`z_image_turbo_fp8` を `enabled=True` に変更
+2. セル3 を実行（既存の text encoder / VAE はスキップされ、FP8 diffusion model のみ DL）
+3. usage.ipynb を再実行
+4. ComfyUI UI の UNETLoader で `z_image_turbo_fp8_e4m3fn.safetensors` を選択して生成
+
 ### Z-Image Turbo の必須ファイル構成
 
 Z-Image Turbo は **3ファイル分離型** (SDXL のような1ファイル型ではない):
@@ -123,8 +141,8 @@ project_root/
 |---|---|---|
 | 0 | Markdown | タイトル・使い方（setup.ipynb の案内あり） |
 | 1 | Code | **設定**: `DRIVE_KIND` / `SHARED_DRIVE_NAME` / `PROJECT_DIR` → `DRIVE_BASE` / `OUTPUT_BASE` 自動生成 |
-| 2 | Code | GPU 確認 + Drive マウント + **bundle 展開**（`comfyui_bundle.tar.zst` → `/content/`、rsync 廃止）+ **pip install 統合1回** + **モデル symlink** |
-| 3 | Code | ComfyUI 起動 (`/content/ComfyUI`) + Cloudflare Tunnel |
+| 2 | Code | GPU 確認 + Drive マウント + **bundle 展開**（`comfyui_bundle.tar.zst` → `/content/`、rsync 廃止）+ **pip install 統合1回** + **モデル copy（Drive → /content/）** |
+| 3 | Code | **GPU 自動判定**（`nvidia-smi` で VRAM 検出 → `--lowvram` 自動 ON/OFF）+ ComfyUI 起動 (`/content/ComfyUI`) + Cloudflare Tunnel |
 
 セルの追加・削除・順序変更は慎重に。ユーザーは「上から順に実行する」前提で使う。
 
@@ -150,9 +168,9 @@ project_root/
 
 - **Drive ルート**: `DRIVE_BASE`（= `{Drive種別}/{PROJECT_DIR}/`）。デフォルトは `/content/drive/MyDrive/SYNBAI_ComfyUI/`
 - **ComfyUI コード**: セットアップ後は Drive に永続保存（`DRIVE_BASE/ComfyUI/`）。また `comfyui_bundle.tar.zst` としても保存。使用時は bundle を `/content/` に展開（rsync 廃止）。
-- **モデル**: Drive の `DRIVE_BASE/ComfyUI/models/` に永続保存。使用時は `/content/ComfyUI/models/` から Drive へ symlink。
+- **モデル**: Drive の `DRIVE_BASE/ComfyUI/models/` に永続保存。使用時は `shutil.copy2` で `/content/ComfyUI/models/` にコピー（symlink だと推論時に Drive FUSE 経由で読み込み、Z-Image の高速性が活かせないため）。
 - **output 永続化**: 使用ノートの起動コマンドで `--output-directory` を Drive の `outputs/YYYY-MM-DD/` に指定。直接 Drive に書き込まれる。
-- **GPU 前提**: T4 (16GB VRAM) で Z-Image Turbo BF16 がギリギリ動く。余裕を持たせたいなら L4 / A100 を推奨。
+- **GPU 前提**: **L4 (24GB) を推奨**。T4 (16GB) でも `--lowvram` で動作するが swap で遅い。usage セル3 が `nvidia-smi` で VRAM を見て自動判定する。
 - **無料 Colab 不可**: Stable Diffusion 系の実行は Colab 無料枠で制限されている。Colab Pro / Pro+ が実質必須。
 
 ---
@@ -267,7 +285,8 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 ## 既知の制約・注意点
 
 - **Z-Image Turbo で画像が真っ黒になる**: CLIPLoader の type が `lumina2` になっているか確認する。デフォルトのままだと失敗する。
-- **BF16 が動かない環境**: 一部の環境(特に低 VRAM)では BF16 がクラッシュする報告あり。その場合は FP8 変種 (`z-image-turbo-fp8-e4m3fn.safetensors`) に差し替える。
+- **T4 で ComfyUI が起動中にクラッシュ・セルが勝手に止まる**: VRAM 不足による OOM。`--lowvram` はデフォルト有効。それでも落ちる場合は FP8 に切替（VRAM プロファイル節参照）。ログは `/content/comfyui.log` に保存される（`!tail -80 /content/comfyui.log` で確認）。
+- **BF16 が動かない環境**: T4 16GB では Z-Image Turbo BF16 + Qwen3 encoder (~20GB 合計) で常に OOM 境界。`--lowvram` + FP8 の組み合わせが最も安定する。
 - **初回 DL の所要時間**: Z-Image Turbo の全ファイルで約 20GB。aria2 16 並列でも 15〜30 分かかる。2回目以降は Drive から即ロード。
 - **Colab セッション制限**: Pro でも 12 時間で切断される。長時間ジョブには不向き。
 - **Drive 容量**: モデルを増やすと簡単に 50GB を超える。Drive の空き容量に注意。
