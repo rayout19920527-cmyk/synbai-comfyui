@@ -104,7 +104,7 @@ You are an assistant designed to generate high-quality images based on user prom
 | ファイル | 変数名 | 用途 |
 |---|---|---|
 | `z_image_turbo_official.json` | `Z_IMAGE_WORKFLOW` | 公式の最小構成テンプレ（動作確認用） |
-| `yahuoku2.json` | `YAHUOKU2_WORKFLOW` | 案件用（LoRA 3枚 + ImpactWildcardProcessor + FaceDetailer二段生成 + ModelSamplingAuraFlow shift=3） |
+| `yahuoku2.json` | `YAHUOKU2_WORKFLOW` | 案件用（LoRA 3枚 + ImpactWildcardProcessor + ModelSamplingAuraFlow shift=3） |
 
 起動後 UI の `Workflow → Open` から読み込み可能。
 
