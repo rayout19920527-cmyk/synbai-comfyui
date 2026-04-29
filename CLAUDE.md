@@ -104,14 +104,31 @@ You are an assistant designed to generate high-quality images based on user prom
 | ファイル | 変数名 | 用途 |
 |---|---|---|
 | `z_image_turbo_official.json` | `Z_IMAGE_WORKFLOW` | 公式の最小構成テンプレ（動作確認用） |
-| `yahuoku2.json` | `YAHUOKU2_WORKFLOW` | 案件用（LoRA 3枚 + ImpactWildcardProcessor + ModelSamplingAuraFlow shift=3） |
+| `yahuoku2.json` | `YAHUOKU2_WORKFLOW` | 案件用（LoRA 3枚 + ImpactWildcardProcessor + FaceDetailer二段生成 + ModelSamplingAuraFlow shift=3） |
 
 起動後 UI の `Workflow → Open` から読み込み可能。
 
 **`yahuoku2.json` を更新したい時:**
 1. ローカル ComfyUI でワークフローを編集 → Export（`yahuoku2.json` 上書き）
 2. Claude Code に「yahuoku2 更新したからノート更新して」と依頼（セル4 の `YAHUOKU2_WORKFLOW` を再埋め込み）
-3. Drive に `synbai_comfyui_setup.ipynb` を再アップロード → セル4 を再実行
+3. Drive に `synbai_comfyui_setup.ipynb` を再アップロード → セル4（+ 必要ならセル3）を再実行
+
+**`YAHUOKU2_WORKFLOW` 埋め込みの正しい方法（必ずアンカーベースで行う）:**
+
+```python
+BEFORE_ANCHOR = "YAHUOKU2_WORKFLOW = '"
+AFTER_ANCHOR  = "'\nwf2_path"
+
+wf_compact = json.dumps(wf, ensure_ascii=False, separators=(",", ":"))
+assert "'" not in wf_compact, "wildcard_text などにアポストロフィが含まれている"
+
+src = "".join(nb["cells"][4]["source"])
+part_before = src[: src.index(BEFORE_ANCHOR) + len(BEFORE_ANCHOR)]
+part_after  = src[src.index(AFTER_ANCHOR):]
+nb["cells"][4]["source"] = [part_before + wf_compact + part_after]
+```
+
+正規表現 (`re.sub` + `[^']*`) による置換は **禁止**。wildcard_text にアポストロフィが混入すると部分マッチになり、セル内に壊れた文字列が残り `SyntaxError: unmatched ')'` が発生する（2026-04-29 実証済み）。
 
 ---
 
@@ -303,6 +320,9 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **無断で `google.colab.output.serve_kernel_port_as_iframe` 以外のトンネル方式を追加しない**: ユーザーは iframe 方式を希望している。Cloudflare Tunnel / ngrok を足すなら明示的な指示があったときのみ。
 - **不適切コンテンツ生成向けのデフォルトワークフロー・LoRA・wildcards をコミットしない**: このノートブックは商用ポスター・一般ビジュアル生成用途。
 - **ComfyUI-Manager UI の「pip install -U --pre comfyui-manager と `--enable-manager` で再起動」誘導メッセージに従わない**: commit `873de5f` では pip 方式の Manager は動作しない。問題のあるノードは `custom_nodes/{name}` を削除して setup.ipynb セル2 を再実行する。
+- **`YAHUOKU2_WORKFLOW` 埋め込みに正規表現置換を使わない**: `re.sub(r"YAHUOKU2_WORKFLOW\s*=\s*'[^']*'", ...)` はアポストロフィで部分マッチになりセルが壊れる。必ずアンカーベース置換（上記「埋め込みの正しい方法」参照）を使う。
+- **コード・設定・ワークフローを変更したら必ず CLAUDE.md を同時更新する**: 「実装する際は CLAUDE.md も同時に更新する」はすべての変更に適用される。セル構造・ノード構成・CUSTOM_NODES・既知の制約・してはいけないことなど、変更内容に応じた節を追記・修正する。
+- **変更・修正・追加するたびに全体のエラー/バグを検査し予想される現象を考えてから実施する**: 単発の変更でも (1) 影響範囲の洗い出し、(2) edge case（特殊文字・アポストロフィ・改行・空文字列・Unicode 等）の予想、(3) 既存セル/スクリプトとの相互作用、(4) Colab 実行時の挙動、(5) 同期対象ファイル間の整合性、を必ず確認する。例: `YAHUOKU2_WORKFLOW` を更新する際は「wildcard_text に Python 文字列を壊す文字が含まれていないか」「yahuoku2.json と setup.ipynb 埋め込みの両方で同じ JSON か」「セル4 の他のセクションを破壊していないか」を毎回チェックする。対症療法的な部分修正で先に進めず、根本原因を追って恒久対策を入れる。
 
 ---
 
@@ -315,7 +335,7 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - [x] ワークフロー JSON をバージョン管理（`Z_IMAGE_WORKFLOW` / `YAHUOKU2_WORKFLOW` としてノートに埋め込み済み）
 - [ ] Prompt テンプレートの外部ファイル化 (`prompts/*.txt`)
 
-実装する際は、この CLAUDE.md も同時に更新する。
+**実装・修正・追加のたびに、この CLAUDE.md を必ず同時に更新する。**
 
 ---
 
