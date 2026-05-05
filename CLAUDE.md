@@ -15,10 +15,11 @@ Google Colab 上で ComfyUI を起動し、ブラウザから使えるように�
 |---|---|---|---|
 | `synbai_comfyui_setup.ipynb` | 初回セットアップ・構成変更時（Z-Image Turbo） | たまに（初回 or 変更時のみ） | T4/L4 |
 | `synbai_comfyui.ipynb` | 日常的な ComfyUI 起動（Z-Image Turbo 画像生成） | Colab を開くたびに毎回 | T4/L4 |
+| `synbai_video_studio_setup.ipynb` | Video Studio 初回セットアップ・構成変更時 | たまに（初回 or 変更時のみ） | **L4 専用** |
 | `synbai_video_studio.ipynb` | Wan 2.2 I2V 動画生成（Single / Chain / FLF の 3 モード） | 動画生成時 | **L4 専用** |
 
 **実行順 (Z-Image Turbo)**: 初回は setup → 以降は使用ノートのみ。
-**実行順 (Video Studio)**: `synbai_video_studio.ipynb` 単体（セットアップ込み、5 セル構成）。
+**実行順 (Video Studio)**: 初回は `synbai_video_studio_setup.ipynb` → 以降は `synbai_video_studio.ipynb` のみ。
 **排他注意**: Z-Image Turbo と Video Studio は同時起動不可（どちらも ComfyUI が 8188 ポートを占有）。
 
 ### 設計原則
@@ -160,15 +161,16 @@ nb["cells"][4]["source"] = [part_before + wf_compact + part_after]
 
 ```
 project_root/
-├── CLAUDE.md                            # このファイル
-├── synbai_comfyui_setup.ipynb           # Z-Image Turbo セットアップノート（初回・構成変更時）
-├── synbai_comfyui.ipynb                 # Z-Image Turbo 使用ノート（毎セッション）
-├── synbai_video_studio.ipynb            # Wan 2.2 動画生成（Single / Chain / FLF）L4 専用
-├── synbai_video_workflow_a14b.json      # A14B GGUF 二段サンプリングワークフロー
-├── synbai_video_workflow_5b.json        # TI2V-5B 単段ワークフロー
-├── synbai_video_workflow_flf.json       # First-Last Frame 補間ワークフロー
-├── synbai_video_studio_README.md        # Video Studio 利用者向けガイド
-└── README.md                            # (任意) 利用者向けの使い方
+├── CLAUDE.md                              # このファイル
+├── synbai_comfyui_setup.ipynb             # Z-Image Turbo セットアップノート（初回・構成変更時）
+├── synbai_comfyui.ipynb                   # Z-Image Turbo 使用ノート（毎セッション）
+├── synbai_video_studio_setup.ipynb        # Video Studio セットアップノート（初回・構成変更時）
+├── synbai_video_studio.ipynb              # Video Studio 使用ノート（動画生成時、毎セッション）
+├── synbai_video_workflow_a14b.json        # A14B GGUF 二段サンプリングワークフロー
+├── synbai_video_workflow_5b.json          # TI2V-5B 単段ワークフロー
+├── synbai_video_workflow_flf.json         # First-Last Frame 補間ワークフロー
+├── synbai_video_studio_README.md          # Video Studio 利用者向けガイド
+└── README.md                              # (任意) 利用者向けの使い方
 ```
 
 ### セットアップノート (`synbai_comfyui_setup.ipynb`) のセル構造
@@ -191,6 +193,31 @@ project_root/
 | 3 | Code | **GPU 自動判定**（`nvidia-smi` で VRAM 検出 → `--lowvram` 自動 ON/OFF）+ ComfyUI 起動 (`/content/ComfyUI`) + Cloudflare Tunnel |
 
 セルの追加・削除・順序変更は慎重に。ユーザーは「上から順に実行する」前提で使う。
+
+### Video Studio セットアップノート (`synbai_video_studio_setup.ipynb`) のセル構造
+
+| # | 種類 | 役割 |
+|---|---|---|
+| 0 | Markdown | タイトル・実行タイミング・手順（終わったら usage ノートを開く案内） |
+| 1 | Code | **設定**（usage ノートの cell1 と完全一致）: `DRIVE_KIND` / `PROJECT_DIR="synbai/video_studio"` / `MODELS` / `CUSTOM_NODES` / `COMFYUI_COMMIT="HEAD"` 等 |
+| 2 | Code | GPU 確認 + Drive マウント + ComfyUI 独立 clone（`/content/synbai_video_studio/ComfyUI`）+ pip install + カスタムノード 4 個 clone + **WF JSON 3 本を ComfyUI/user/default/workflows/ に書き出し**（bundle に同梱） |
+| 3 | Code | モデル DL（`hf_hub_download` → `MODELS_CACHE`）。**ComfyUI/models へのコピーは行わない**（usage ノートで実施） |
+| 4 | Code | **bundle 作成**（`video_studio_bundle.tar.zst`、`--exclude=ComfyUI/models`、`-C /content/synbai_video_studio`）+ 完了レポート |
+
+### Video Studio 使用ノート (`synbai_video_studio.ipynb`) のセル構造
+
+| # | 種類 | 役割 |
+|---|---|---|
+| 0 | Markdown | タイトル・「初回は setup を先に実行」案内・3モード概要・毎回の手順 |
+| 1 | Code | **設定**（setup ノートの cell1 と完全一致させること） |
+| 2 | Code | GPU 確認 + Drive マウント + **bundle 存在チェック**（未発見なら setup 実行案内）+ 鮮度チェック（>30日警告）+ `/content` 空き容量チェック + **bundle 展開**（`-C /content/synbai_video_studio/`）+ **uv pip install**（ComfyUI + 全カスタムノード）+ **モデル copy**（`MODELS_CACHE` → `COMFY_DIR/models/{subdir}/`、`_copy_with_progress` 並列2）+ `TI2V_5B_AVAILABLE` 判定 |
+| 3 | Code | WF_A14B / WF_5B / WF_FLF Python 辞書定義（API 投入用）+ ComfyUI Popen 起動 + `_wait_port` + localtunnel + `_monitor_comfy` デーモン（非ブロッキング） |
+| 4 | Code | `generate_video()` / `generate_chained_video()` / `generate_video_flf()` / `generate_storyboard_flf()` 定義 + テスト（`RUN_TESTS=False` デフォルト） |
+
+**Video Studio の bundle / モデルに関する設計差異（Z-Image との違い）:**
+- bundle 名: `video_studio_bundle.tar.zst`（Z-Image の `comfyui_bundle.tar.zst` と別名・別 Drive ツリー）
+- モデル配置: `MODELS_CACHE/{hf_path}/{filename}`（HuggingFace のディレクトリ構造維持）→ usage ノートが `shutil.copy2` で `ComfyUI/models/{subdir}/` にコピー
+- Z-Image の `DRIVE_BASE/ComfyUI/models/{subdir}/` 直配置とは異なるが、`hf_hub_download` の仕様に沿った設計のため揃えない
 
 ---
 
@@ -230,7 +257,7 @@ Claude Code で編集後、動作確認は Colab 上で行う必要がある(ロ
 ```bash
 python -X utf8 -c "
 import json
-for name in ['synbai_comfyui.ipynb', 'synbai_comfyui_setup.ipynb', 'synbai_video_studio.ipynb']:
+for name in ['synbai_comfyui.ipynb', 'synbai_comfyui_setup.ipynb', 'synbai_video_studio_setup.ipynb', 'synbai_video_studio.ipynb']:
     json.load(open(name, encoding='utf-8'))
     print(f'valid: {name}')
 for name in ['synbai_video_workflow_a14b.json', 'synbai_video_workflow_5b.json', 'synbai_video_workflow_flf.json']:
@@ -345,6 +372,7 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Video Studio] 8188 ポートは Z-Image Turbo と排他**: ComfyUI を 2 つ同時起動することは不可。Video Studio 使用中は Z-Image Turbo ノートを停止する。
 - **[Video Studio] L4 GPU 以外では動作不保証**: A14B GGUF 二段で最大 22GB VRAM を使用する。T4 (16GB) では OOM になる。
 - **[Video Studio] UI アクセスは localtunnel 経由**: cloudflared 2026.3.0 の無料 trycloudflare 認証必須化と Colab proxyPort の `*.prod.colab.dev` 認証問題を回避するため `*.loca.lt` URL を使用。初回アクセス時に Tunnel Password 入力画面が出るので、セル 3 で表示される Colab 公開 IPv4 を貼り付ける。
+- **[Video Studio] TI2V-5B の可用性は usage ノート cell2 のモデルコピー時に決まる**: `TI2V_5B_AVAILABLE` フラグは usage cell2 がコピー完了後に `wan2.2_ti2v_5B_fp16.safetensors` の存在とサイズ > 0 で判定する。setup cell3 の DL が失敗しても bundle 自体には影響せず、usage 実行時に `TI2V_5B_AVAILABLE=False` となるだけで A14B は引き続き使用可能。
 
 ---
 
@@ -367,6 +395,10 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Video Studio] Drive モデルキャッシュを symlink で繋がない**: `shutil.copy2` で `/content/` にコピーすること。symlink 経由で Drive FUSE を通した読み込みは推論速度が 3〜5 倍低下する（Z-Image Turbo ノートと同様の理由）。
 - **[Video Studio] `COMFYUI_COMMIT = "873de5f"` を video_studio に使わない**: `873de5f` は 2025 年 11 月末時点の commit で、Wan 2.2 の native ノード（`WanImageToVideo`、`WanFirstLastFrameToVideo`）が追加される前のバージョン。video_studio はより新しい commit が必要（実機テストで確認・固定する）。
 - **[Video Studio] UI アクセスを `cloudflared tunnel --url` / `serve_kernel_port_as_iframe` / `proxyPort` に戻さない**: 3 方式すべて 2026-05-04 時点で動作不能を確認済み（cloudflared は 403、iframe は描画されず、proxyPort は `*.prod.colab.dev` で 403）。localtunnel が現状唯一動く方式。Z-Image ノート（`synbai_comfyui.ipynb`）は引き続き cloudflared を使うが、互換性維持のためであり新規ノートでは localtunnel を採用する。
+- **[Video Studio] bundle 名を `comfyui_bundle.tar.zst` と同名にしない**: Video Studio の bundle ファイル名は `video_studio_bundle.tar.zst`。Z-Image Turbo の `comfyui_bundle.tar.zst` と Drive ルートも別（`synbai/video_studio/` vs `SYNBAI_ComfyUI/`）。同名にすると Z-Image usage ノートが Video Studio の bundle を展開してクラッシュする。
+- **[Video Studio] setup ノートと usage ノートの cell1 を片方だけ書き換えない**: `DRIVE_KIND` / `PROJECT_DIR` / `COMFYUI_COMMIT` / `MODELS` / `CUSTOM_NODES` は両方のセル1 を必ず同じ値にする。不一致になると bundle が見つからない・モデルパスがズレるエラーになる。
+- **[Video Studio] `tar -C` のディレクトリ整合を崩さない**: setup cell4 は `-C /content/synbai_video_studio ComfyUI`（`ComfyUI` を bundle ルートにする）、usage cell2 は `-C /content/synbai_video_studio/`（展開先を指定）。どちらかを変えると展開後のパスが `/content/synbai_video_studio/ComfyUI/` からズレて全パスが壊れる。
+- **[Video Studio] setup でモデルを `ComfyUI/models/` にコピーして bundle に含めない**: setup cell3 は `MODELS_CACHE` までで停止する設計。`ComfyUI/models/` にコピーすると bundle が 30GB 超になり Drive 転送・展開が実用不可になる。モデルコピーは usage cell2 のみで行う。
 - **コード・設定・ワークフローを変更したら必ず CLAUDE.md を同時更新する**: 「実装する際は CLAUDE.md も同時に更新する」はすべての変更に適用される。セル構造・ノード構成・CUSTOM_NODES・既知の制約・してはいけないことなど、変更内容に応じた節を追記・修正する。
 - **変更・修正・追加するたびに全体のエラー/バグを検査し予想される現象を考えてから実施する**: 単発の変更でも (1) 影響範囲の洗い出し、(2) edge case（特殊文字・アポストロフィ・改行・空文字列・Unicode 等）の予想、(3) 既存セル/スクリプトとの相互作用、(4) Colab 実行時の挙動、(5) 同期対象ファイル間の整合性、を必ず確認する。例: `YAHUOKU2_WORKFLOW` を更新する際は「wildcard_text に Python 文字列を壊す文字が含まれていないか」「yahuoku2.json と setup.ipynb 埋め込みの両方で同じ JSON か」「セル4 の他のセクションを破壊していないか」を毎回チェックする。対症療法的な部分修正で先に進めず、根本原因を追って恒久対策を入れる。
 

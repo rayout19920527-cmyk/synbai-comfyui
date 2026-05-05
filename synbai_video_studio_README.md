@@ -3,6 +3,12 @@
 Google Colab L4 GPU 上で **Wan 2.2 Image-to-Video** 動画生成を実行するノートブック群。
 既存の `synbai_comfyui.ipynb`（Z-Image Turbo 画像生成）とは**完全に独立**した環境で動作する。
 
+**2 ノートブック構成（Z-Image Turbo と同じパターン）:**
+| ノートブック | 役割 | 実行頻度 |
+|---|---|---|
+| `synbai_video_studio_setup.ipynb` | 初回 / 構成変更時のセットアップ（clone・DL・bundle 作成） | たまに |
+| `synbai_video_studio.ipynb` | 毎セッションの動画生成（bundle 展開・モデルコピー・ComfyUI 起動） | 毎回 |
+
 ---
 
 ## 3 つの生成モード
@@ -45,28 +51,34 @@ Google Colab L4 GPU 上で **Wan 2.2 Image-to-Video** 動画生成を実行す�
 ### 前提条件
 
 - Google Colab Pro+ (L4 GPU 24GB 推奨、必須)
-- Google Drive に空き容量 35GB 以上
+- Google Drive に空き容量 40GB 以上（モデル約 30GB + bundle 約 1-2GB）
 - HuggingFace アカウント不要（公開リポジトリのみ使用）
 
-### 初回起動
+### 初回セットアップ（`synbai_video_studio_setup.ipynb`）
 
-1. `synbai_video_studio.ipynb` を Colab にアップロード
+1. `synbai_video_studio_setup.ipynb` と `synbai_video_studio.ipynb` を Colab にアップロード
 2. **ランタイム → ランタイムのタイプを変更 → L4 GPU** を選択
-3. セル 1 を実行: `DRIVE_KIND` を設定（デフォルト `"mydrive"` でほとんどの場合OK）
-4. セル 2 を実行: ComfyUI と 4 つのカスタムノードをインストール（5〜10 分）
-5. セル 3 を実行: モデルをダウンロード・ComfyUI を起動（初回 20〜40 分）
-6. Cloudflare URL が表示されたらブラウザで開いて UI を確認
-7. セル 4 を実行: ヘルパー関数を定義
+3. `synbai_video_studio_setup.ipynb` を開く
+4. セル 1 を実行: `DRIVE_KIND` を設定（デフォルト `"mydrive"` でほとんどの場合OK）
+5. セル 2 を実行: ComfyUI clone + カスタムノード 4 個 + pip install（5〜10 分）
+6. セル 3 を実行: モデルを Drive にダウンロード（初回 20〜40 分）
+7. セル 4 を実行: `video_studio_bundle.tar.zst` を Drive に作成（2〜5 分）
+8. 完了後は `synbai_video_studio.ipynb` に切り替える
 
-### 2 回目以降（モデルは Drive にキャッシュ済み）
+### 毎セッション（`synbai_video_studio.ipynb`）— 2 回目以降
 
-1. Colab を開く → L4 GPU を選択
-2. セル 1 → 2 → 3 → 4 を順に実行（合計 5〜10 分）
+1. `synbai_video_studio.ipynb` を Colab で開く → L4 GPU を選択
+2. セル 1 を実行: 設定（setup と同じ値を維持）
+3. セル 2 を実行: bundle 展開 + pip install + モデルコピー（5〜10 分）
+4. セル 3 を実行: ComfyUI 起動 + localtunnel URL 表示（2〜3 分）
+5. セル 4 を実行: ヘルパー関数定義（1 秒以内）
+6. `*.loca.lt` URL に接続 → Tunnel Password（セル 3 に表示の IPv4）を入力
 
 ### Drive フォルダ構成
 
 ```
 MyDrive/synbai/video_studio/
+├── video_studio_bundle.tar.zst      # ComfyUI + カスタムノード bundle（setup が作成）
 ├── models_cache/                    # モデルキャッシュ（初回のみ DL）
 │   ├── wan2.2_i2v_high_noise_14B_Q5_K_M.gguf
 │   ├── wan2.2_i2v_low_noise_14B_Q5_K_M.gguf
@@ -80,6 +92,11 @@ MyDrive/synbai/video_studio/
     ├── chained/                     # generate_chained_video() の出力先
     └── flf/                         # generate_video_flf() の出力先
 ```
+
+### 構成変更時（モデル追加・カスタムノード更新など）
+
+`synbai_video_studio_setup.ipynb` の該当セルを再実行して bundle を再作成する。
+次回の `synbai_video_studio.ipynb` 実行時に自動的に新しい bundle が適用される。
 
 ---
 
