@@ -1,0 +1,164 @@
+{
+  "load_image_start": {
+    "class_type": "LoadImage",
+    "_meta": {"title": "開始画像 (Start Frame)"},
+    "inputs": {
+      "image": "start.png",
+      "upload": "image"
+    }
+  },
+  "load_image_end": {
+    "class_type": "LoadImage",
+    "_meta": {"title": "終了画像 (End Frame)"},
+    "inputs": {
+      "image": "end.png",
+      "upload": "image"
+    }
+  },
+  "clip_vision_loader": {
+    "class_type": "CLIPVisionLoader",
+    "_meta": {"title": "CLIP Vision ローダー"},
+    "inputs": {
+      "clip_name": "clip_vision_h.safetensors"
+    }
+  },
+  "clip_vis_start": {
+    "class_type": "CLIPVisionEncode",
+    "_meta": {"title": "CLIP Vision エンコード (開始)"},
+    "inputs": {
+      "clip_vision": ["clip_vision_loader", 0],
+      "image": ["load_image_start", 0],
+      "crop": "center"
+    }
+  },
+  "clip_vis_end": {
+    "class_type": "CLIPVisionEncode",
+    "_meta": {"title": "CLIP Vision エンコード (終了)"},
+    "inputs": {
+      "clip_vision": ["clip_vision_loader", 0],
+      "image": ["load_image_end", 0],
+      "crop": "center"
+    }
+  },
+  "clip_loader": {
+    "class_type": "CLIPLoader",
+    "_meta": {"title": "テキストエンコーダー (UMT5-XXL)"},
+    "inputs": {
+      "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "type": "wan"
+    }
+  },
+  "pos_text": {
+    "class_type": "CLIPTextEncode",
+    "_meta": {"title": "ポジティブプロンプト"},
+    "inputs": {
+      "clip": ["clip_loader", 0],
+      "text": "cinematic shot, smooth camera movement, natural lighting, high quality"
+    }
+  },
+  "neg_text": {
+    "class_type": "CLIPTextEncode",
+    "_meta": {"title": "ネガティブプロンプト"},
+    "inputs": {
+      "clip": ["clip_loader", 0],
+      "text": "blurry, low quality, distorted face, extra limbs, watermark, text, deformed"
+    }
+  },
+  "vae_loader": {
+    "class_type": "VAELoader",
+    "_meta": {"title": "VAE ローダー (Wan 2.1 — A14B 用)"},
+    "inputs": {
+      "vae_name": "wan_2.1_vae.safetensors"
+    }
+  },
+  "unet_high": {
+    "class_type": "UnetLoaderGGUF",
+    "_meta": {"title": "A14B High Noise GGUF Q5_K_M"},
+    "inputs": {
+      "unet_name": "wan2.2_i2v_high_noise_14B_Q5_K_M.gguf"
+    }
+  },
+  "unet_low": {
+    "class_type": "UnetLoaderGGUF",
+    "_meta": {"title": "A14B Low Noise GGUF Q5_K_M"},
+    "inputs": {
+      "unet_name": "wan2.2_i2v_low_noise_14B_Q5_K_M.gguf"
+    }
+  },
+  "flf_cond": {
+    "class_type": "WanFirstLastFrameToVideo",
+    "_meta": {"title": "First-Last Frame コンディショニング"},
+    "inputs": {
+      "positive": ["pos_text", 0],
+      "negative": ["neg_text", 0],
+      "vae": ["vae_loader", 0],
+      "clip_vision_start_image": ["clip_vis_start", 0],
+      "clip_vision_end_image": ["clip_vis_end", 0],
+      "start_image": ["load_image_start", 0],
+      "end_image": ["load_image_end", 0],
+      "width": 832,
+      "height": 480,
+      "length": 81,
+      "batch_size": 1
+    }
+  },
+  "sampler_high": {
+    "class_type": "KSamplerAdvanced",
+    "_meta": {"title": "サンプラー High Noise (ステップ 0→10)"},
+    "inputs": {
+      "model": ["unet_high", 0],
+      "add_noise": "enable",
+      "noise_seed": 42,
+      "steps": 20,
+      "cfg": 6.0,
+      "sampler_name": "euler",
+      "scheduler": "unipc",
+      "positive": ["flf_cond", 0],
+      "negative": ["flf_cond", 1],
+      "latent_image": ["flf_cond", 2],
+      "start_at_step": 0,
+      "end_at_step": 10,
+      "return_with_leftover_noise": "enable"
+    }
+  },
+  "sampler_low": {
+    "class_type": "KSamplerAdvanced",
+    "_meta": {"title": "サンプラー Low Noise (ステップ 10→20)"},
+    "inputs": {
+      "model": ["unet_low", 0],
+      "add_noise": "disable",
+      "noise_seed": 42,
+      "steps": 20,
+      "cfg": 6.0,
+      "sampler_name": "euler",
+      "scheduler": "unipc",
+      "positive": ["flf_cond", 0],
+      "negative": ["flf_cond", 1],
+      "latent_image": ["sampler_high", 0],
+      "start_at_step": 10,
+      "end_at_step": 20,
+      "return_with_leftover_noise": "disable"
+    }
+  },
+  "vae_decode": {
+    "class_type": "VAEDecode",
+    "_meta": {"title": "VAE デコード"},
+    "inputs": {
+      "samples": ["sampler_low", 0],
+      "vae": ["vae_loader", 0]
+    }
+  },
+  "video_combine": {
+    "class_type": "VHS_VideoCombine",
+    "_meta": {"title": "動画出力 (MP4 24fps)"},
+    "inputs": {
+      "images": ["vae_decode", 0],
+      "frame_rate": 24,
+      "loop_count": 0,
+      "filename_prefix": "flf/video",
+      "format": "video/h264-mp4",
+      "pingpong": false,
+      "save_output": true
+    }
+  }
+}

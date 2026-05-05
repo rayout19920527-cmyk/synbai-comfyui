@@ -1,0 +1,117 @@
+{
+  "load_image": {
+    "class_type": "LoadImage",
+    "_meta": {"title": "入力画像"},
+    "inputs": {
+      "image": "input.png",
+      "upload": "image"
+    }
+  },
+  "clip_vision_loader": {
+    "class_type": "CLIPVisionLoader",
+    "_meta": {"title": "CLIP Vision ローダー"},
+    "inputs": {
+      "clip_name": "clip_vision_h.safetensors"
+    }
+  },
+  "clip_vision_encode": {
+    "class_type": "CLIPVisionEncode",
+    "_meta": {"title": "CLIP Vision エンコード"},
+    "inputs": {
+      "clip_vision": ["clip_vision_loader", 0],
+      "image": ["load_image", 0],
+      "crop": "center"
+    }
+  },
+  "clip_loader": {
+    "class_type": "CLIPLoader",
+    "_meta": {"title": "テキストエンコーダー (UMT5-XXL)"},
+    "inputs": {
+      "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "type": "wan"
+    }
+  },
+  "pos_text": {
+    "class_type": "CLIPTextEncode",
+    "_meta": {"title": "ポジティブプロンプト"},
+    "inputs": {
+      "clip": ["clip_loader", 0],
+      "text": "cinematic shot, smooth camera movement, natural lighting, high quality"
+    }
+  },
+  "neg_text": {
+    "class_type": "CLIPTextEncode",
+    "_meta": {"title": "ネガティブプロンプト"},
+    "inputs": {
+      "clip": ["clip_loader", 0],
+      "text": "blurry, low quality, distorted face, extra limbs, watermark, text, deformed"
+    }
+  },
+  "vae_loader": {
+    "class_type": "VAELoader",
+    "_meta": {"title": "VAE ローダー (Wan 2.2 — 5B 用)"},
+    "inputs": {
+      "vae_name": "wan2.2_vae.safetensors"
+    }
+  },
+  "unet_loader": {
+    "class_type": "UNETLoader",
+    "_meta": {"title": "TI2V-5B モデルローダー"},
+    "inputs": {
+      "unet_name": "wan2.2_ti2v_5B_fp16.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "i2v_cond": {
+    "class_type": "WanImageToVideo",
+    "_meta": {"title": "I2V コンディショニング (5B)"},
+    "inputs": {
+      "positive": ["pos_text", 0],
+      "negative": ["neg_text", 0],
+      "vae": ["vae_loader", 0],
+      "clip_vision_output": ["clip_vision_encode", 0],
+      "start_image": ["load_image", 0],
+      "width": 832,
+      "height": 480,
+      "length": 81,
+      "batch_size": 1
+    }
+  },
+  "sampler": {
+    "class_type": "KSampler",
+    "_meta": {"title": "サンプラー (5B 単段)"},
+    "inputs": {
+      "model": ["unet_loader", 0],
+      "seed": 42,
+      "steps": 20,
+      "cfg": 6.0,
+      "sampler_name": "euler",
+      "scheduler": "unipc",
+      "positive": ["i2v_cond", 0],
+      "negative": ["i2v_cond", 1],
+      "latent_image": ["i2v_cond", 2],
+      "denoise": 1.0
+    }
+  },
+  "vae_decode": {
+    "class_type": "VAEDecode",
+    "_meta": {"title": "VAE デコード"},
+    "inputs": {
+      "samples": ["sampler", 0],
+      "vae": ["vae_loader", 0]
+    }
+  },
+  "video_combine": {
+    "class_type": "VHS_VideoCombine",
+    "_meta": {"title": "動画出力 (MP4 24fps)"},
+    "inputs": {
+      "images": ["vae_decode", 0],
+      "frame_rate": 24,
+      "loop_count": 0,
+      "filename_prefix": "single/video",
+      "format": "video/h264-mp4",
+      "pingpong": false,
+      "save_output": true
+    }
+  }
+}
