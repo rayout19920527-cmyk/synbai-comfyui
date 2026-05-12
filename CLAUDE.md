@@ -475,7 +475,8 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Video Studio] UI アクセスは localhost.run (SSH リバーストンネル)**: `*.lhr.life` URL をクリックするだけで ComfyUI が開ける。Tunnel Password 入力は不要。cloudflared は 2026.5 時点で `*.trycloudflare.com` の anonymous アクセスを全バージョン（`2024.12.2` 含む）で 403 ブロックするため使用不可（実機検証済み）。ComfyUI 0.20.1 以降はリモートドメイン（`*.lhr.life`）からのアクセスを CORS でブロックするため、起動コマンドに `--enable-cors-header "*"` が必須（ないと URL は取得できるがブラウザで 403 になる）。
 - **[Video Studio] TI2V-5B の可用性は usage ノート cell2 のモデルコピー時に決まる**: `TI2V_5B_AVAILABLE` フラグは usage cell2 がコピー完了後に `wan2.2_ti2v_5B_fp16.safetensors` の存在とサイズ > 0 で判定する。setup cell3 の DL が失敗しても bundle 自体には影響せず、usage 実行時に `TI2V_5B_AVAILABLE=False` となるだけで A14B は引き続き使用可能。
 - **[HiDream] L4 GPU 専用**: Llama 3.1 8B fp8 text encoder 単体で ~8GB、4 encoder 合計 ~15GB + diffusion 17GB で L4 24GB がほぼ満杯。T4 (16GB) は text encoder ロード段階で OOM になる。
-- **[HiDream] URL は ComfyUI 起動から 30〜60 秒後に表示される**: セル3 の主処理（Popen + thread 起動）は数秒で完了するが、URL 発行は daemon thread が継続実施する。`[wait] ComfyUI 起動待ち...` / `[setup] pre-warm 完了` / `[setup] localhost.run 接続中...` の順で進捗ログが流れるので、完全に止まる前に諦めず待つこと。
+- **[HiDream] セル3 はブロッキング設計**: `comfy_proc.wait()` でメインプロセスを待機し、セルが running 状態を維持する（Z-Image cell3 と同じ挙動）。停止は ⏹ ボタン（KeyboardInterrupt）。daemon thread の `_run_tunnel` / `_pump_comfy` はバックグラウンドで動き続けるため、セルが running 中に URL が表示される。
+- **[HiDream] URL は ComfyUI 起動から 30〜60 秒後に表示される**: セル3 実行後、`[wait] ComfyUI 起動待ち...` / `[setup] pre-warm 完了` / `[setup] localhost.run 接続中...` の順で進捗ログが流れ、その後 URL が出る。セル3 は running 状態が継続するので止まる前に URL が表示されるまで待つこと。
 - **[HiDream] localhost.run URL は ANSI 装飾されることがある**: `_run_tunnel` 内で ANSI エスケープ除去 + 3 段階 regex（`*.lhr.life` → `*.localhost.run` → 任意 `https://`）で URL を抽出。それでも URL が取れない場合は `⚠️ localhost.run から URL を取得できませんでした (ssh exit=N)` と ssh 出力末尾 20 行が表示される。
 - **[HiDream] cfg=1.0 では negative が事実上無効**: Dev バリアントは cfg=1.0 固定設計。negative を効かせたい場合は cfg=2.0〜4.5, steps=40（品質低下の可能性あり）。
 - **[HiDream] Llama 3.1 Community License**: `llama_3.1_8b_instruct_fp8_scaled.safetensors` は Meta の Community License に従う。商用利用可能だが月間アクティブユーザー 700M 超の場合は別途ライセンスが必要。
@@ -525,6 +526,7 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[HiDream] `_build_lora_workflow()` を静的スロット方式（`strength=0.0` の空スロット）に戻さない**: ComfyUI は `strength=0.0` であってもファイルの存在を確認しエラーを返す。使用枚数分だけノードを動的生成する現在の設計を維持すること。
 - **[HiDream] LoRA ファイル名にアポストロフィを含めない**: `_copy_user_loras()` でスキップされ USER_LORAS に登録されない。`generate_image_with_lora()` で `FileNotFoundError` になる。
 - **[HiDream] usage cell2 を実行せず cell4 だけ再実行しない**: LoRA を後から追加した場合は必ず cell2 を再実行して `USER_LORAS` を更新すること。cell3/4 冒頭のガード (`if 'USER_LORAS' not in globals(): USER_LORAS = []`) は空リストにフォールバックするだけで新しい LoRA は反映されない。
+- **[HiDream] cell-hd-3 末尾の `comfy_proc.wait()` を消して daemon thread のみに戻さない**: セルが即「完了」になり、ユーザーから「URL 出るセルが止まる / 他のノートと挙動が違う」と誤解される（2026-05-13 の修正対象事案）。Z-Image cell3 と同じブロッキング設計を維持すること。
 - **[HiDream] HiDream の ComfyUI を Video Studio や Z-Image の ComfyUI ディレクトリと共有しない**: HiDream は `/content/synbai_hidream/ComfyUI` に独立 clone する。
 - **コード・設定・ワークフローを変更したら必ず CLAUDE.md を同時更新する**: 「実装する際は CLAUDE.md も同時に更新する」はすべての変更に適用される。セル構造・ノード構成・CUSTOM_NODES・既知の制約・してはいけないことなど、変更内容に応じた節を追記・修正する。
 - **変更・修正・追加するたびに全体のエラー/バグを検査し予想される現象を考えてから実施する**: 単発の変更でも (1) 影響範囲の洗い出し、(2) edge case（特殊文字・アポストロフィ・改行・空文字列・Unicode 等）の予想、(3) 既存セル/スクリプトとの相互作用、(4) Colab 実行時の挙動、(5) 同期対象ファイル間の整合性、を必ず確認する。例: `YAHUOKU2_WORKFLOW` を更新する際は「wildcard_text に Python 文字列を壊す文字が含まれていないか」「yahuoku2.json と setup.ipynb 埋め込みの両方で同じ JSON か」「セル4 の他のセクションを破壊していないか」を毎回チェックする。対症療法的な部分修正で先に進めず、根本原因を追って恒久対策を入れる。
