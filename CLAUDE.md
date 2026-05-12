@@ -475,6 +475,7 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Video Studio] UI アクセスは localhost.run (SSH リバーストンネル)**: `*.lhr.life` URL をクリックするだけで ComfyUI が開ける。Tunnel Password 入力は不要。cloudflared は 2026.5 時点で `*.trycloudflare.com` の anonymous アクセスを全バージョン（`2024.12.2` 含む）で 403 ブロックするため使用不可（実機検証済み）。ComfyUI 0.20.1 以降はリモートドメイン（`*.lhr.life`）からのアクセスを CORS でブロックするため、起動コマンドに `--enable-cors-header "*"` が必須（ないと URL は取得できるがブラウザで 403 になる）。
 - **[Video Studio] TI2V-5B の可用性は usage ノート cell2 のモデルコピー時に決まる**: `TI2V_5B_AVAILABLE` フラグは usage cell2 がコピー完了後に `wan2.2_ti2v_5B_fp16.safetensors` の存在とサイズ > 0 で判定する。setup cell3 の DL が失敗しても bundle 自体には影響せず、usage 実行時に `TI2V_5B_AVAILABLE=False` となるだけで A14B は引き続き使用可能。
 - **[HiDream] L4 GPU 専用**: Llama 3.1 8B fp8 text encoder 単体で ~8GB、4 encoder 合計 ~15GB + diffusion 17GB で L4 24GB がほぼ満杯。T4 (16GB) は text encoder ロード段階で OOM になる。
+- **[HiDream] URL は ComfyUI 起動から 30〜60 秒後に表示される**: セル3 の主処理（Popen + thread 起動）は数秒で完了するが、URL 発行は daemon thread が継続実施する。`[wait] ComfyUI 起動待ち...` / `[setup] pre-warm 完了` / `[setup] localhost.run 接続中...` の順で進捗ログが流れるので、完全に止まる前に諦めず待つこと。
 - **[HiDream] cfg=1.0 では negative が事実上無効**: Dev バリアントは cfg=1.0 固定設計。negative を効かせたい場合は cfg=2.0〜4.5, steps=40（品質低下の可能性あり）。
 - **[HiDream] Llama 3.1 Community License**: `llama_3.1_8b_instruct_fp8_scaled.safetensors` は Meta の Community License に従う。商用利用可能だが月間アクティブユーザー 700M 超の場合は別途ライセンスが必要。
 - **[HiDream] 初回モデル DL は約 32GB**: HF リポジトリから約 32GB（diffusion 17GB + text encoder 15GB）ダウンロードする。Drive キャッシュ後の 2 回目以降は `shutil.copy2` でローカルにコピーするだけ。
