@@ -17,10 +17,13 @@ Google Colab 上で ComfyUI を起動し、ブラウザから使えるように�
 | `synbai_comfyui.ipynb` | 日常的な ComfyUI 起動（Z-Image Turbo 画像生成） | Colab を開くたびに毎回 | T4/L4 |
 | `synbai_video_studio_setup.ipynb` | Video Studio 初回セットアップ・構成変更時 | たまに（初回 or 変更時のみ） | **L4 専用** |
 | `synbai_video_studio.ipynb` | Wan 2.2 I2V 動画生成（Single / Chain / FLF の 3 モード） | 動画生成時 | **L4 専用** |
+| `synbai_hidream_setup.ipynb` | HiDream Studio 初回セットアップ・構成変更時 | たまに（初回 or 変更時のみ） | **L4 専用** |
+| `synbai_hidream.ipynb` | HiDream-I1 Dev FP8 画像生成（LoRA 対応） | 画像生成時 | **L4 専用** |
 
 **実行順 (Z-Image Turbo)**: 初回は setup → 以降は使用ノートのみ。
 **実行順 (Video Studio)**: 初回は `synbai_video_studio_setup.ipynb` → 以降は `synbai_video_studio.ipynb` のみ。
-**排他注意**: Z-Image Turbo と Video Studio は同時起動不可（どちらも ComfyUI が 8188 ポートを占有）。
+**実行順 (HiDream)**: 初回は `synbai_hidream_setup.ipynb` → 以降は `synbai_hidream.ipynb` のみ。
+**排他注意**: Z-Image Turbo / Video Studio / HiDream はすべて ComfyUI が 8188 ポートを占有するため同時起動不可。
 
 ### 設計原則
 
@@ -53,6 +56,47 @@ Google Colab 上で ComfyUI を起動し、ブラウザから使えるように�
 - 新コミットに上げる場合は、Colab T4 環境で `python main.py` が起動することを必ず確認する。
 
 **Video Studio 用**: `synbai_video_studio.ipynb` は `COMFYUI_COMMIT = "HEAD"` で始める（Wan 2.2 native ノードが `873de5f` より新しい commit で追加されたため）。実機テスト後に安定 commit を確認して固定すること。Z-Image Turbo の `873de5f` には Wan 2.2 の native ノード（`WanImageToVideo`、`WanFirstLastFrameToVideo`）が含まれないため、Video Studio に `873de5f` を指定してはいけない。
+
+**HiDream Studio 用**: `synbai_hidream.ipynb` は `COMFYUI_COMMIT = "HEAD"` で始める（`QuadrupleCLIPLoader` 等の HiDream native ノードは commit `9ad792f` 以降に含まれる）。Z-Image の `873de5f` は HiDream native ノードが存在しないため使用不可。
+
+### HiDream Studio
+
+HiDream Studio (`synbai_hidream.ipynb`) 固有の技術スタック:
+
+| 要素 | 採用 |
+|---|---|
+| 実行環境 | Google Colab **L4 GPU 専用** (24GB VRAM 必須) |
+| メインモデル | HiDream-I1 Dev FP8 (Comfy-Org repackaged, `hidream_i1_dev_fp8.safetensors`) |
+| Text encoder × 4 | CLIP-L, CLIP-G, T5-XXL fp8, Llama-3.1 8B fp8 (合計 ~15GB) |
+| VAE | `ae.safetensors`（Flux と共用） |
+| サンプラー | `KSampler` — sampler=`lcm`, steps=28, cfg=1.0, shift=6.0 (`ModelSamplingSD3`) |
+| LoRA | ComfyUI native `LoraLoader` — Python API で最大 3 枚を動的直列構築 |
+| カスタムノード | **なし**（HiDream native + LoraLoader で完結） |
+| モデル取得 | `hf_hub_download` → Drive `models_cache/` → `shutil.copy2` |
+| UI アクセス | **localhost.run** (SSH リバーストンネル `*.lhr.life`) |
+| 画像出力 | `SaveImage` (PNG) → Drive `synbai/hidream/outputs/` 直接書き込み |
+| Drive 保存先 | `synbai/hidream/` (Z-Image の `SYNBAI_ComfyUI/` や Video Studio の `synbai/video_studio/` とは別ツリー) |
+| LoRA 配置先 | `synbai/hidream/loras/` — ユーザーが手動で `.safetensors` を置く |
+| bundle 名 | `hidream_bundle.tar.zst` |
+| ComfyUI パス | `/content/synbai_hidream/ComfyUI` |
+
+**HiDream の必須ファイル構成:**
+
+```
+ComfyUI/models/
+├── diffusion_models/hidream_i1_dev_fp8.safetensors   (~17 GB)
+├── text_encoders/clip_l_hidream.safetensors           (~246 MB)
+├── text_encoders/clip_g_hidream.safetensors           (~1.4 GB)
+├── text_encoders/t5xxl_fp8_e4m3fn_scaled.safetensors (~5 GB)
+├── text_encoders/llama_3.1_8b_instruct_fp8_scaled.safetensors (~8 GB)
+└── vae/ae.safetensors                                  (Flux VAE と同一)
+```
+
+**注意**: text encoder は必ず `text_encoders` サブディレクトリ（`clip` ではない）。`QuadrupleCLIPLoader` は `models/text_encoders/` を参照する。
+
+**LoRA API 設計**: 静的な多スロットワークフローではなく、`_build_lora_workflow(loras)` で使用する枚数分だけ `LoraLoader` ノードを動的に直列連結する。ファイルが存在しない LoRA をスロットに入れると ComfyUI がエラーを返すため、この動的構築方式を採用。
+
+**cfg=1.0 で negative が事実上無効**: Dev バリアントは cfg=1.0 固定でトレーニングされており、negative prompt の効果はほぼない。negative を効かせたい場合は cfg=2.0〜4.5、steps=40 に変更する（品質は低下する可能性あり）。
 
 ### Wan 2.2 Video Studio
 
@@ -129,7 +173,8 @@ You are an assistant designed to generate high-quality images based on user prom
 | ファイル | 変数名 | 用途 |
 |---|---|---|
 | `z_image_turbo_official.json` | `Z_IMAGE_WORKFLOW` | 公式の最小構成テンプレ（動作確認用） |
-| `yahuoku2.json` | `YAHUOKU2_WORKFLOW` | 案件用（LoRA 3枚 + ImpactWildcardProcessor ×2 + Text Concatenate + ModelSamplingAuraFlow shift=3） |
+| `yahuoku2.json` | `YAHUOKU2_WORKFLOW` | 案件用（LoRA 3枚 + ImpactWildcardProcessor ×2 + Text Concatenate + ModelSamplingAuraFlow shift=3）。Node 42: 職業系 26 シチュ × Node 100: 露出ポーズ 13 種 = 338 パターン |
+| `yahuoku3.json` | `YAHUOKU3_WORKFLOW` | yahuoku2 のバリエーション。Node 42 の衣装+背景のみ差し替え（エレガントカジュアル/浴衣/ストリート/フェミニン/アクティブ/オフィス/リラックス/チアガール/弓道/客室乗務員/保育士 の 11 シチュ）、Node 100 (ポーズ 13 種)・LoRA・KSampler 等は yahuoku2 と完全一致。11 × 13 = 143 パターン。SaveImage prefix は `ヤフオク3/image` |
 
 起動後 UI の `Workflow → Open` から読み込み可能。
 
@@ -137,6 +182,10 @@ You are an assistant designed to generate high-quality images based on user prom
 1. ローカル ComfyUI でワークフローを編集 → Export（`yahuoku2.json` 上書き）
 2. Claude Code に「yahuoku2 更新したからノート更新して」と依頼（セル4 の `YAHUOKU2_WORKFLOW` を再埋め込み）
 3. Drive に `synbai_comfyui_setup.ipynb` を再アップロード → セル4（+ 必要ならセル3）を再実行
+
+**`yahuoku3.json` の Node 42 (costume+bg) プロンプトを更新したい時:**
+1. `_gen_yahuoku3.py` の `SCENES` リストを編集して再実行（`yahuoku3.json` + `synbai_comfyui_setup.ipynb` セル4 が自動更新される）
+2. または Claude Code に依頼（新しいシーンリストを渡して `_gen_yahuoku3.py` を更新 → 実行）
 
 **`YAHUOKU2_WORKFLOW` 埋め込みの正しい方法（必ずアンカーベースで行う）:**
 
@@ -153,7 +202,27 @@ part_after  = src[src.index(AFTER_ANCHOR):]
 nb["cells"][4]["source"] = [part_before + wf_compact + part_after]
 ```
 
-正規表現 (`re.sub` + `[^']*`) による置換は **禁止**。wildcard_text にアポストロフィが混入すると部分マッチになり、セル内に壊れた文字列が残り `SyntaxError: unmatched ')'` が発生する（2026-04-29 実証済み）。
+**`YAHUOKU3_WORKFLOW` 埋め込みの正しい方法（アンカーは except body の直後に挿入）:**
+
+```python
+# yahuoku2 の except body 末尾を INSERT 位置アンカーとして使う
+EXCEPT_BODY = "    print(f'⚠️  yahuoku2.json が壊れています: {e}')\n"
+insert_idx = src.index(EXCEPT_BODY) + len(EXCEPT_BODY)
+
+wf3_compact = json.dumps(wf3, ensure_ascii=False, separators=(",", ":"))
+assert "'" not in wf3_compact
+
+INSERT_BLOCK = (
+    "\n# yahuoku3.json: ...\n"
+    "YAHUOKU3_WORKFLOW = '" + wf3_compact + "'\n"
+    "wf3_path = ...\n"
+    # ... (write + try/except 同パターン)
+)
+new_src = src[:insert_idx] + INSERT_BLOCK + src[insert_idx:]
+ast.parse(new_src)  # 構文確認必須
+```
+
+正規表現 (`re.sub` + `[^']*`) による置換は **禁止**。wildcard_text にアポストロフィが混入すると部分マッチになり、セル内に壊れた文字列が残り `SyntaxError: unmatched ')'` が発生する（2026-04-29 実証済み）。`_gen_yahuoku3.py` が上記処理を実装しており、実行結果に `ast.parse` + `json.loads` の二重確認が含まれる。
 
 ---
 
@@ -170,6 +239,10 @@ project_root/
 ├── synbai_video_workflow_5b.json          # TI2V-5B 単段ワークフロー
 ├── synbai_video_workflow_flf.json         # First-Last Frame 補間ワークフロー
 ├── synbai_video_studio_README.md          # Video Studio 利用者向けガイド
+├── synbai_hidream_setup.ipynb             # HiDream Studio セットアップノート（初回・構成変更時）
+├── synbai_hidream.ipynb                   # HiDream Studio 使用ノート（画像生成時、毎セッション）
+├── synbai_hidream_official.json           # HiDream 公式最小構成 WF（UI 参照用、bundle に同梱）
+├── synbai_hidream_lora.json               # HiDream LoRA 3 段直列 WF（UI 参照用、bundle に同梱）
 └── README.md                              # (任意) 利用者向けの使い方
 ```
 
@@ -181,7 +254,7 @@ project_root/
 | 1 | Code | **設定**: `DRIVE_KIND` / `SHARED_DRIVE_NAME` / `PROJECT_DIR` → `DRIVE_BASE` 自動生成 / `COMFYUI_COMMIT` / `MODELS` / `CUSTOM_NODES` |
 | 2 | Code | GPU 確認 + Drive マウント + ComfyUI clone (`-f` checkout) + カスタムノード 11個 clone |
 | 3 | Code | モデル DL (aria2、既存スキップ・再開対応) |
-| 4 | Code | ワークフロー JSON 配置（`Z_IMAGE_WORKFLOW` + `YAHUOKU2_WORKFLOW` 埋め込み）+ **tar bundle 作成**（`comfyui_bundle.tar.zst`）+ 完了レポート |
+| 4 | Code | ワークフロー JSON 配置（`Z_IMAGE_WORKFLOW` + `YAHUOKU2_WORKFLOW` + `YAHUOKU3_WORKFLOW` 埋め込み）+ **tar bundle 作成**（`comfyui_bundle.tar.zst`）+ 完了レポート |
 
 ### 使用ノート (`synbai_comfyui.ipynb`) のセル構造
 
@@ -218,6 +291,33 @@ project_root/
 - bundle 名: `video_studio_bundle.tar.zst`（Z-Image の `comfyui_bundle.tar.zst` と別名・別 Drive ツリー）
 - モデル配置: `MODELS_CACHE/{hf_path}/{filename}`（HuggingFace のディレクトリ構造維持）→ usage ノートが `shutil.copy2` で `ComfyUI/models/{subdir}/` にコピー
 - Z-Image の `DRIVE_BASE/ComfyUI/models/{subdir}/` 直配置とは異なるが、`hf_hub_download` の仕様に沿った設計のため揃えない
+
+### HiDream Studio セットアップノート (`synbai_hidream_setup.ipynb`) のセル構造
+
+| # | 種類 | 役割 |
+|---|---|---|
+| 0 | Markdown | タイトル・実行タイミング・手順（終わったら usage ノートを開く案内） |
+| 1 | Code | **設定**（usage ノートの cell1 と完全一致）: `DRIVE_KIND` / `PROJECT_DIR="synbai/hidream"` / `MODELS`（6件）/ `CUSTOM_NODES=[]` / `COMFYUI_COMMIT="HEAD"` / `USER_LORA_DIR` / `HIDREAM_ROOT` |
+| 2 | Code | GPU 確認（L4 チェック）+ Drive マウント + ComfyUI 独立 clone（`/content/synbai_hidream/ComfyUI`）+ pip install + **WF JSON 2 本を ComfyUI/user/default/workflows/ に書き出し**（bundle に同梱） |
+| 3 | Code | モデル DL（`hf_hub_download` → `MODELS_CACHE`）。**ComfyUI/models へのコピーは行わない**（usage ノートで実施） |
+| 4 | Code | **bundle 作成**（`hidream_bundle.tar.zst`、`--exclude=ComfyUI/models`、`-C /content/synbai_hidream`）+ 完了レポート |
+
+### HiDream Studio 使用ノート (`synbai_hidream.ipynb`) のセル構造
+
+| # | 種類 | 役割 |
+|---|---|---|
+| 0 | Markdown | タイトル・「初回は setup を先に実行」案内・LoRA 使い方・毎回の手順 |
+| 1 | Code | **設定**（setup ノートの cell1 と完全一致させること） |
+| 2 | Code | GPU 確認（L4 チェック）+ Drive マウント + **bundle 存在チェック**（未発見なら setup 実行案内）+ 鮮度チェック（>30日警告）+ `/content` 空き容量チェック + **bundle 展開**（`-C /content/synbai_hidream/`）+ **uv pip install** + **モデル copy**（`MODELS_CACHE` → `COMFY_DIR/models/{subdir}/`、`_copy_with_progress` 並列2）+ **`_copy_user_loras()`**（Drive `loras/` → `models/loras/`、アポストロフィスキップ）+ `USER_LORAS` 変数設定 |
+| 3 | Code | `WF_HIDREAM_DEV` Python 辞書定義（API 投入用、LoRA なし）+ ComfyUI Popen 起動（`--listen 0.0.0.0 --port 8188 --enable-cors-header "*" --verbose DEBUG`）+ `_wait_port` + **`/system_stats` `/object_info` pre-warm**（カスタムノード初回ロード）+ localhost.run SSH トンネル + `_dump_diag`（silent crash 診断） |
+| 4 | Code | `_build_lora_workflow(loras)` + `_submit_workflow()` + `_wait_for_completion_image()` + `generate_image()` + `generate_image_with_lora()` 公開 API |
+
+**HiDream Studio の設計差異（Video Studio との違い）:**
+- bundle 名: `hidream_bundle.tar.zst`（他 2 本と別名）
+- ComfyUI パス: `/content/synbai_hidream/ComfyUI`（他 2 本と独立）
+- Drive ツリー: `synbai/hidream/`（Video Studio の `synbai/video_studio/` とは別）
+- LoRA: `_build_lora_workflow()` で使用枚数分のノードを動的構築（静的スロットではない）
+- `USER_LORAS` がセル間で消えた場合のガード (`if 'USER_LORAS' not in globals(): USER_LORAS = []`) をセル3/4 冒頭に配置
 
 ---
 
@@ -257,10 +357,10 @@ Claude Code で編集後、動作確認は Colab 上で行う必要がある(ロ
 ```bash
 python -X utf8 -c "
 import json
-for name in ['synbai_comfyui.ipynb', 'synbai_comfyui_setup.ipynb', 'synbai_video_studio_setup.ipynb', 'synbai_video_studio.ipynb']:
+for name in ['synbai_comfyui.ipynb', 'synbai_comfyui_setup.ipynb', 'synbai_video_studio_setup.ipynb', 'synbai_video_studio.ipynb', 'synbai_hidream_setup.ipynb', 'synbai_hidream.ipynb']:
     json.load(open(name, encoding='utf-8'))
     print(f'valid: {name}')
-for name in ['synbai_video_workflow_a14b.json', 'synbai_video_workflow_5b.json', 'synbai_video_workflow_flf.json']:
+for name in ['synbai_video_workflow_a14b.json', 'synbai_video_workflow_5b.json', 'synbai_video_workflow_flf.json', 'synbai_hidream_official.json', 'synbai_hidream_lora.json']:
     json.load(open(name, encoding='utf-8'))
     print(f'valid: {name}')
 "
@@ -366,6 +466,7 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **初回 DL の所要時間**: Z-Image Turbo の全ファイルで約 20GB。aria2 16 並列でも 15〜30 分かかる。2回目以降は Drive から即ロード。
 - **Colab セッション制限**: Pro でも 12 時間で切断される。長時間ジョブには不向き。
 - **Drive 容量**: モデルを増やすと簡単に 50GB を超える。Drive の空き容量に注意。
+- **進捗バーが 56% 付近で停滞して見える**: ComfyUI のキュー進捗バーは「完了ノード数/全ノード数」で計算される。yahuoku2/yahuoku3 は 16 ノード構成で、KSampler 開始時点で前段 9 ノードが完了するため 9/16=56.25% で停滞して見える。KSampler は 1 ノード扱いで内部 16 step 進行中は外側バーが更新されないだけで、生成は正常に完了する（KSampler 完了後に 10/16→62%→...→16/16=100% へ進む）。複数枚生成時は停滞時間が長く感じられるが ComfyUI の仕様で、ワークフロー側の問題ではない。
 - **[Video Studio] TI2V-5B は sharded 版不可**: Wan-AI 公式の TI2V-5B は 3 ファイル分割のため `CheckpointLoaderSimple` / `UNETLoader` に対応しない。Comfy-Org repackaged の単一 fp16 ファイルのみサポート。ファイルが存在しない場合は `TI2V_5B_AVAILABLE=False` にして A14B のみで動作する。
 - **[Video Studio] A14B VAE と 5B VAE は別ファイル**: A14B は `wan_2.1_vae.safetensors`、5B は `wan2.2_vae.safetensors`。間違えるとデコードが完全に失敗する。
 - **[Video Studio] 初回モデル DL は約 30GB**: Drive キャッシュ後の 2 回目以降は `shutil.copy2` でローカルにコピーするだけ（Drive FUSE 経由の読み込みより約 3〜5 倍高速）。
@@ -373,6 +474,11 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Video Studio] L4 GPU 以外では動作不保証**: A14B GGUF 二段で最大 22GB VRAM を使用する。T4 (16GB) では OOM になる。
 - **[Video Studio] UI アクセスは localhost.run (SSH リバーストンネル)**: `*.lhr.life` URL をクリックするだけで ComfyUI が開ける。Tunnel Password 入力は不要。cloudflared は 2026.5 時点で `*.trycloudflare.com` の anonymous アクセスを全バージョン（`2024.12.2` 含む）で 403 ブロックするため使用不可（実機検証済み）。ComfyUI 0.20.1 以降はリモートドメイン（`*.lhr.life`）からのアクセスを CORS でブロックするため、起動コマンドに `--enable-cors-header "*"` が必須（ないと URL は取得できるがブラウザで 403 になる）。
 - **[Video Studio] TI2V-5B の可用性は usage ノート cell2 のモデルコピー時に決まる**: `TI2V_5B_AVAILABLE` フラグは usage cell2 がコピー完了後に `wan2.2_ti2v_5B_fp16.safetensors` の存在とサイズ > 0 で判定する。setup cell3 の DL が失敗しても bundle 自体には影響せず、usage 実行時に `TI2V_5B_AVAILABLE=False` となるだけで A14B は引き続き使用可能。
+- **[HiDream] L4 GPU 専用**: Llama 3.1 8B fp8 text encoder 単体で ~8GB、4 encoder 合計 ~15GB + diffusion 17GB で L4 24GB がほぼ満杯。T4 (16GB) は text encoder ロード段階で OOM になる。
+- **[HiDream] cfg=1.0 では negative が事実上無効**: Dev バリアントは cfg=1.0 固定設計。negative を効かせたい場合は cfg=2.0〜4.5, steps=40（品質低下の可能性あり）。
+- **[HiDream] Llama 3.1 Community License**: `llama_3.1_8b_instruct_fp8_scaled.safetensors` は Meta の Community License に従う。商用利用可能だが月間アクティブユーザー 700M 超の場合は別途ライセンスが必要。
+- **[HiDream] 初回モデル DL は約 32GB**: HF リポジトリから約 32GB（diffusion 17GB + text encoder 15GB）ダウンロードする。Drive キャッシュ後の 2 回目以降は `shutil.copy2` でローカルにコピーするだけ。
+- **[HiDream] 3 LoRA 同時使用の強度に注意**: 3 枚同時に `strength=1.0` で使用すると過学習的な効果が累積する。2 枚以上同時使用時は `strength=0.6〜0.8` を推奨。
 - **[Video Studio] cell3 が `Database upgraded → Stopped server` で即終了する**: ComfyUI が DB マイグレーション直後に silent crash している状態。cell3 が自動で `[diag]` ブロック（ログ末尾 150 行 + 復旧ガイド）を出力するのでエラー内容を確認する。`ImportError` / `ModuleNotFoundError` → setup 再実行。それ以外のエラーなしで `Stopped server` だけ → `COMFYUI_COMMIT` を HEAD → 特定ハッシュにピン止め（Colab で `!git -C /content/synbai_video_studio/ComfyUI rev-parse HEAD` で現在値を確認）。全ログは `!cat /content/comfyui_video_studio.log`。
 
 ---
@@ -387,8 +493,12 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **無断で `google.colab.output.serve_kernel_port_as_iframe` 以外のトンネル方式を追加しない**: ユーザーは iframe 方式を希望している。Cloudflare Tunnel / ngrok を足すなら明示的な指示があったときのみ。
 - **不適切コンテンツ生成向けのデフォルトワークフロー・LoRA・wildcards をコミットしない**: このノートブックは商用ポスター・一般ビジュアル生成用途。
 - **ComfyUI-Manager UI の「pip install -U --pre comfyui-manager と `--enable-manager` で再起動」誘導メッセージに従わない**: commit `873de5f` では pip 方式の Manager は動作しない。問題のあるノードは `custom_nodes/{name}` を削除して setup.ipynb セル2 を再実行する。
-- **`YAHUOKU2_WORKFLOW` 埋め込みに正規表現置換を使わない**: `re.sub(r"YAHUOKU2_WORKFLOW\s*=\s*'[^']*'", ...)` はアポストロフィで部分マッチになりセルが壊れる。必ずアンカーベース置換（上記「埋め込みの正しい方法」参照）を使う。
-- **yahuoku2 の PREFIX (Qwen3 指示) を Node 100 (pose+camera) にも書かない**: PREFIX は Node 42 (costume+bg) の wildcard_text 先頭のみ。二重化するとプロンプトが重複し画質が劣化する。逆に SUFFIX は Node 100 の wildcard_text 末尾のみに置く。
+- **`YAHUOKU2_WORKFLOW` / `YAHUOKU3_WORKFLOW` 埋め込みに正規表現置換を使わない**: `re.sub(r"YAHUOKU2_WORKFLOW\s*=\s*'[^']*'", ...)` はアポストロフィで部分マッチになりセルが壊れる。必ずアンカーベース置換（上記「埋め込みの正しい方法」参照）を使う。
+- **`yahuoku3.json` を Drive に直置きする運用にしない**: セル4 の `YAHUOKU3_WORKFLOW` 埋め込みが正。更新は `_gen_yahuoku3.py` を編集・実行して `synbai_comfyui_setup.ipynb` ごと Drive に再アップロードする。
+- **yahuoku3 の SaveImage prefix `ヤフオク3/image` を変えない**: `ヤフオク2/image` と同じにすると出力が混在し後から区別不能になる。
+- **yahuoku3 の Node 100（ポーズ側）を yahuoku2 と独立して編集しない**: yahuoku3 は yahuoku2 をコピーして Node 42 のみ差し替えた設計。Node 100 を変えたい場合は yahuoku2 を先に更新してから `_gen_yahuoku3.py` で再生成する（Node 100 を yahuoku3 だけ変えると二本のワークフロー間でポーズが乖離して混乱する）。
+- **yahuoku2 の PREFIX (Qwen3 指示) を Node 100 (pose+camera) にも書かない**: PREFIX は Node 42 (costume+bg) の wildcard_text 先頭のみ。yahuoku3 も同様。二重化するとプロンプトが重複し画質が劣化する。逆に SUFFIX は Node 100 の wildcard_text 末尾のみに置く（全シチュ共通の体テカリ表現も SUFFIX に追記済み、Node 42 に重複させない）。
+- **yahuoku2 の Pose 3 をさっぱりした表現に戻さない**: 「お尻つかみ」ポーズ（Pose 3）は肉感強化版（`Both of her hands reach back to firmly grip and squeeze the soft plump flesh...fingers sinking deep...bulge and deform visibly`）で固定。`gently spread` の表現に戻すと意図したムチッと感が失われる（2026-05-06 強化）。
 - **yahuoku2 の Text Concatenate (Node 101) の delimiter を改変しない**: delimiter は `" "` (半角スペース1文字)。これを変えると costume+bg の末尾ピリオドと pose の先頭が直結・あるいは余分な句読点が混入する。
 - **[Video Studio] `synbai_comfyui.ipynb` と `synbai_video_studio.ipynb` の ComfyUI ディレクトリを共有しない**: video_studio は `/content/synbai_video_studio/ComfyUI` に独立 clone する。`/content/ComfyUI` (Z-Image Turbo 用) と同じディレクトリを使うと commit の不整合でカスタムノードが壊れる。
 - **[Video Studio] `WanFirstLastFrameToVideo` を Kijai ラッパーノードと混同しない**: FLF で使用するのは ComfyUI 本体 `comfy_extras/nodes_wan.py` に含まれる native ノード。Kijai の `ComfyUI-WanVideoWrapper` には同名の別ノード (`WanVideoImageToVideoEncode` + 独自引数) があるが、現在は使用しない。
@@ -404,6 +514,16 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Video Studio] setup でモデルを `ComfyUI/models/` にコピーして bundle に含めない**: setup cell3 は `MODELS_CACHE` までで停止する設計。`ComfyUI/models/` にコピーすると bundle が 30GB 超になり Drive 転送・展開が実用不可になる。モデルコピーは usage cell2 のみで行う。
 - **[Video Studio] cell3 の起動コマンドに `--dont-print-server` を戻さない**: `Starting server` ログが消え silent crash の判別が困難になる（2026-05-06 削除済み）。`--use-pytorch-cross-attention` も同様に不要（HEAD 0.20.1 でデフォルト pytorch、不明 arg でクラッシュのリスクがあるため削除済み）。
 - **[Video Studio] cell3 の起動コマンドから `--enable-cors-header "*"` を外さない**: ComfyUI 0.20.1 以降、リモートドメイン（`*.lhr.life`）からのアクセスが CORS でブロックされ 403 になる。このオプションがない場合 URL は取得できるがブラウザでは開けない。
+- **[HiDream] `comfy_subdir` を `clip` にしない**: 全 4 text encoder は `text_encoders` 必須。`clip` にすると `QuadrupleCLIPLoader` がモデルを見つけられない。
+- **[HiDream] `COMFYUI_COMMIT` を Z-Image の `873de5f` にしない**: `873de5f` は HiDream native ノード（`QuadrupleCLIPLoader`、`ModelSamplingSD3` の shift 対応等）が追加される前のコミット。HiDream は必ず `HEAD` または `9ad792f` 以降を使用する。
+- **[HiDream] `EmptySD3LatentImage` を `EmptyLatentImage` に置換しない**: HiDream は SD3 アーキテクチャのため `EmptySD3LatentImage` が必須。通常の `EmptyLatentImage` では生成が失敗する。
+- **[HiDream] sampler を `lcm` 以外にしない**: Dev バリアントの 28 step は `lcm` 前提でトレーニングされている。他の sampler では品質が大幅に低下する。
+- **[HiDream] bundle 名を他ノートと同名にしない**: HiDream の bundle は `hidream_bundle.tar.zst`。`comfyui_bundle.tar.zst`（Z-Image）や `video_studio_bundle.tar.zst`（Video Studio）と同名にすると互いの bundle を誤って展開する。
+- **[HiDream] usage ノートと setup ノートの cell1 を片方だけ書き換えない**: `DRIVE_KIND` / `PROJECT_DIR` / `COMFYUI_COMMIT` / `MODELS` / `CUSTOM_NODES` は両セル1 を必ず同じ値にする。
+- **[HiDream] `_build_lora_workflow()` を静的スロット方式（`strength=0.0` の空スロット）に戻さない**: ComfyUI は `strength=0.0` であってもファイルの存在を確認しエラーを返す。使用枚数分だけノードを動的生成する現在の設計を維持すること。
+- **[HiDream] LoRA ファイル名にアポストロフィを含めない**: `_copy_user_loras()` でスキップされ USER_LORAS に登録されない。`generate_image_with_lora()` で `FileNotFoundError` になる。
+- **[HiDream] usage cell2 を実行せず cell4 だけ再実行しない**: LoRA を後から追加した場合は必ず cell2 を再実行して `USER_LORAS` を更新すること。cell3/4 冒頭のガード (`if 'USER_LORAS' not in globals(): USER_LORAS = []`) は空リストにフォールバックするだけで新しい LoRA は反映されない。
+- **[HiDream] HiDream の ComfyUI を Video Studio や Z-Image の ComfyUI ディレクトリと共有しない**: HiDream は `/content/synbai_hidream/ComfyUI` に独立 clone する。
 - **コード・設定・ワークフローを変更したら必ず CLAUDE.md を同時更新する**: 「実装する際は CLAUDE.md も同時に更新する」はすべての変更に適用される。セル構造・ノード構成・CUSTOM_NODES・既知の制約・してはいけないことなど、変更内容に応じた節を追記・修正する。
 - **変更・修正・追加するたびに全体のエラー/バグを検査し予想される現象を考えてから実施する**: 単発の変更でも (1) 影響範囲の洗い出し、(2) edge case（特殊文字・アポストロフィ・改行・空文字列・Unicode 等）の予想、(3) 既存セル/スクリプトとの相互作用、(4) Colab 実行時の挙動、(5) 同期対象ファイル間の整合性、を必ず確認する。例: `YAHUOKU2_WORKFLOW` を更新する際は「wildcard_text に Python 文字列を壊す文字が含まれていないか」「yahuoku2.json と setup.ipynb 埋め込みの両方で同じ JSON か」「セル4 の他のセクションを破壊していないか」を毎回チェックする。対症療法的な部分修正で先に進めず、根本原因を追って恒久対策を入れる。
 
