@@ -98,6 +98,20 @@ ComfyUI/models/
 
 **cfg=1.0 で negative が事実上無効**: Dev バリアントは cfg=1.0 固定でトレーニングされており、negative prompt の効果はほぼない。negative を効かせたい場合は cfg=2.0〜4.5、steps=40 に変更する（品質は低下する可能性あり）。
 
+**プロンプトは自然言語推奨**: HiDream-I1 は text encoder を 4 つ使う設計で、特に **Llama-3.1 8B Instruct** が instruction-tuned LLM そのものを encoder として使うため、短いタグ列挙よりも **「何を／どこに／どう描くか」を文章で書く** ほうがプロンプト追従が大幅に良くなる。T5-XXL も長文の関係性把握を得意とする一方、CLIP-L/CLIP-G はタグにも対応するため、**自然文 + 末尾にスタイル/品質タグを少量** が現状のベストプラクティス（Comfy-Org 公式 README 準拠）。Z-Image のような指示応答プレフィックス（`You are an assistant...<Prompt Start>`）は **付けない**（Llama-3.1 Instruct 側で内部処理されるため、明示プレフィックスは逆効果になる）。
+
+例（推奨）:
+```
+A young woman in a white summer dress stands by a sunlit window, looking gently toward the camera with a soft smile. Warm afternoon light filters through sheer curtains, casting subtle shadows on the wooden floor. Photorealistic, cinematic lighting, 8k.
+```
+
+例（非推奨、SDXL 系のタグ列挙）:
+```
+1girl, white dress, window, sunlight, smile, photorealistic, 8k
+```
+
+タグ列挙でも生成自体は動くが、Llama-3.1 が文脈を組み立てられず、構図・光の方向・表情の細かい指示が反映されにくくなる。
+
 ### Wan 2.2 Video Studio
 
 Video Studio (`synbai_video_studio.ipynb`) 固有の技術スタック:
@@ -309,15 +323,15 @@ project_root/
 | 0 | Markdown | タイトル・「初回は setup を先に実行」案内・LoRA 使い方・毎回の手順 |
 | 1 | Code | **設定**（setup ノートの cell1 と完全一致させること） |
 | 2 | Code | GPU 確認（L4 チェック）+ Drive マウント + **bundle 存在チェック**（未発見なら setup 実行案内）+ 鮮度チェック（>30日警告）+ `/content` 空き容量チェック + **bundle 展開**（`-C /content/synbai_hidream/`）+ **uv pip install** + **モデル copy**（`MODELS_CACHE` → `COMFY_DIR/models/{subdir}/`、`_copy_with_progress` 並列2）+ **`_copy_user_loras()`**（Drive `loras/` → `models/loras/`、アポストロフィスキップ）+ `USER_LORAS` 変数設定 |
-| 3 | Code | `WF_HIDREAM_DEV` Python 辞書定義（API 投入用、LoRA なし）+ ComfyUI Popen 起動（`--listen 0.0.0.0 --port 8188 --enable-cors-header "*" --verbose DEBUG`）+ `_wait_port` + **`/system_stats` `/object_info` pre-warm**（カスタムノード初回ロード）+ localhost.run SSH トンネル + `_dump_diag`（silent crash 診断） |
-| 4 | Code | `_build_lora_workflow(loras)` + `_submit_workflow()` + `_wait_for_completion_image()` + `generate_image()` + `generate_image_with_lora()` 公開 API |
+| 3 | Code | `WF_HIDREAM_DEV` Python 辞書定義（API 投入用、LoRA なし）+ `_build_lora_workflow(loras)` + `_submit_workflow()` + `_wait_for_completion_image()` + `generate_image()` + `generate_image_with_lora()` 公開 API。**即時完了。** |
+| 4 | Code | ComfyUI Popen 起動（`--listen 0.0.0.0 --port 8188 --enable-cors-header "*" --verbose DEBUG`）+ `_wait_port` + **`/system_stats` `/object_info` pre-warm** + localhost.run SSH トンネル + URL 表示後に **`comfy_proc.wait()` でブロック継続**（Colab idle 切断防止）。Stop ボタンで graceful 停止 → ComfyUI はバックグラウンド継続 → その後 `generate_image()` 呼び出し可能。 |
 
 **HiDream Studio の設計差異（Video Studio との違い）:**
 - bundle 名: `hidream_bundle.tar.zst`（他 2 本と別名）
 - ComfyUI パス: `/content/synbai_hidream/ComfyUI`（他 2 本と独立）
 - Drive ツリー: `synbai/hidream/`（Video Studio の `synbai/video_studio/` とは別）
 - LoRA: `_build_lora_workflow()` で使用枚数分のノードを動的構築（静的スロットではない）
-- `USER_LORAS` がセル間で消えた場合のガード (`if 'USER_LORAS' not in globals(): USER_LORAS = []`) をセル3/4 冒頭に配置
+- `USER_LORAS` がセル間で消えた場合のガード (`if 'USER_LORAS' not in globals(): USER_LORAS = []`) をセル3/4 冒頭に配置（セル3 = ヘルパー定義、セル4 = ComfyUI 起動）
 
 ---
 
@@ -475,13 +489,14 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Video Studio] UI アクセスは localhost.run (SSH リバーストンネル)**: `*.lhr.life` URL をクリックするだけで ComfyUI が開ける。Tunnel Password 入力は不要。cloudflared は 2026.5 時点で `*.trycloudflare.com` の anonymous アクセスを全バージョン（`2024.12.2` 含む）で 403 ブロックするため使用不可（実機検証済み）。ComfyUI 0.20.1 以降はリモートドメイン（`*.lhr.life`）からのアクセスを CORS でブロックするため、起動コマンドに `--enable-cors-header "*"` が必須（ないと URL は取得できるがブラウザで 403 になる）。
 - **[Video Studio] TI2V-5B の可用性は usage ノート cell2 のモデルコピー時に決まる**: `TI2V_5B_AVAILABLE` フラグは usage cell2 がコピー完了後に `wan2.2_ti2v_5B_fp16.safetensors` の存在とサイズ > 0 で判定する。setup cell3 の DL が失敗しても bundle 自体には影響せず、usage 実行時に `TI2V_5B_AVAILABLE=False` となるだけで A14B は引き続き使用可能。
 - **[HiDream] L4 GPU 専用**: Llama 3.1 8B fp8 text encoder 単体で ~8GB、4 encoder 合計 ~15GB + diffusion 17GB で L4 24GB がほぼ満杯。T4 (16GB) は text encoder ロード段階で OOM になる。
-- **[HiDream] セル3 はブロッキング設計**: `comfy_proc.wait()` でメインプロセスを待機し、セルが running 状態を維持する（Z-Image cell3 と同じ挙動）。停止は ⏹ ボタン（KeyboardInterrupt）。daemon thread の `_run_tunnel` / `_pump_comfy` はバックグラウンドで動き続けるため、セルが running 中に URL が表示される。
-- **[HiDream] URL は ComfyUI 起動から 30〜60 秒後に表示される**: セル3 実行後、`[wait] ComfyUI 起動待ち...` / `[setup] pre-warm 完了` / `[setup] localhost.run 接続中...` の順で進捗ログが流れ、その後 URL が出る。セル3 は running 状態が継続するので止まる前に URL が表示されるまで待つこと。
+- **[HiDream] セル4 は `comfy_proc.wait()` でブロックし Colab idle 切断を防ぐ**: `_url_event.wait()` で URL 確定を待機し URL 表示後に `comfy_proc.wait()` へ移行。Colab は「セル実行中」の間 idle 切断しないため、長時間 UI で使い続けても切断されない（2026-05-14 設計変更）。ComfyUI は OS 別プロセスなので Stop ボタン（kernel への SIGINT → `KeyboardInterrupt`）でセルだけ止まり ComfyUI はバックグラウンド継続。Stop 後は `generate_image()` が呼び出せる。
+- **[HiDream] URL は ComfyUI 起動から約 1〜3 分後に表示される**: セル4 実行後、`⏳ URL を待機中です...` → `[wait] ComfyUI 起動待ち...` → `[setup] pre-warm 完了` → `[setup] localhost.run 接続中...` の順で進捗ログが流れ、その後 URL が出て「✅ URL が表示されました。セルは稼働継続中です」が表示される。セル4 は Stop まで実行し続ける（セル3 は先行して即時完了済みであること）。
 - **[HiDream] localhost.run URL は ANSI 装飾されることがある**: `_run_tunnel` 内で ANSI エスケープ除去 + 単独 regex `[a-z0-9-]+\.lhr\.life` で URL を抽出（Video Studio と同じ実装）。localhost.run free/anonymous の tunnel URL は必ず `*.lhr.life` であり、welcome バナーに含まれる `admin.localhost.run` / `x.com/localhost_run` 等の他 URL を構造的に除外する（フォールバック regex は 2026-05-13 に段階的撤去）。URL が取れない場合は `⚠️ localhost.run から URL を取得できませんでした (ssh exit=N)` と ssh 出力末尾 20 行が表示される。
 - **[HiDream] cfg=1.0 では negative が事実上無効**: Dev バリアントは cfg=1.0 固定設計。negative を効かせたい場合は cfg=2.0〜4.5, steps=40（品質低下の可能性あり）。
 - **[HiDream] Llama 3.1 Community License**: `llama_3.1_8b_instruct_fp8_scaled.safetensors` は Meta の Community License に従う。商用利用可能だが月間アクティブユーザー 700M 超の場合は別途ライセンスが必要。
 - **[HiDream] 初回モデル DL は約 32GB**: HF リポジトリから約 32GB（diffusion 17GB + text encoder 15GB）ダウンロードする。Drive キャッシュ後の 2 回目以降は `shutil.copy2` でローカルにコピーするだけ。
 - **[HiDream] 3 LoRA 同時使用の強度に注意**: 3 枚同時に `strength=1.0` で使用すると過学習的な効果が累積する。2 枚以上同時使用時は `strength=0.6〜0.8` を推奨。
+- **[HiDream] UI 用 WF JSON の KSampler `widgets_values` には `"randomize"` を入れる**: ComfyUI 0.20 系以降で KSampler ノードに `control_after_generate` widget が追加されたため、`[seed, steps, cfg, sampler_name, scheduler, denoise]` の 6 要素配列だと widget が 1 つずつ右にシフトして「cfg='lcm', sampler_name='normal', scheduler=1」というエラー 3 連を起こす（2026-05-13 実証）。正しい並びは `[seed, "randomize", steps, cfg, sampler_name, scheduler, denoise]` の 7 要素。cell3 の Python `_submit_workflow()` はキー名 dict 管理なので影響を受けない（UI 経由のみ問題）。
 - **[Video Studio] cell3 が `Database upgraded → Stopped server` で即終了する**: ComfyUI が DB マイグレーション直後に silent crash している状態。cell3 が自動で `[diag]` ブロック（ログ末尾 150 行 + 復旧ガイド）を出力するのでエラー内容を確認する。`ImportError` / `ModuleNotFoundError` → setup 再実行。それ以外のエラーなしで `Stopped server` だけ → `COMFYUI_COMMIT` を HEAD → 特定ハッシュにピン止め（Colab で `!git -C /content/synbai_video_studio/ComfyUI rev-parse HEAD` で現在値を確認）。全ログは `!cat /content/comfyui_video_studio.log`。
 
 ---
@@ -526,9 +541,11 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[HiDream] `_build_lora_workflow()` を静的スロット方式（`strength=0.0` の空スロット）に戻さない**: ComfyUI は `strength=0.0` であってもファイルの存在を確認しエラーを返す。使用枚数分だけノードを動的生成する現在の設計を維持すること。
 - **[HiDream] LoRA ファイル名にアポストロフィを含めない**: `_copy_user_loras()` でスキップされ USER_LORAS に登録されない。`generate_image_with_lora()` で `FileNotFoundError` になる。
 - **[HiDream] usage cell2 を実行せず cell4 だけ再実行しない**: LoRA を後から追加した場合は必ず cell2 を再実行して `USER_LORAS` を更新すること。cell3/4 冒頭のガード (`if 'USER_LORAS' not in globals(): USER_LORAS = []`) は空リストにフォールバックするだけで新しい LoRA は反映されない。
-- **[HiDream] cell-hd-3 末尾の `comfy_proc.wait()` を消して daemon thread のみに戻さない**: セルが即「完了」になり、ユーザーから「URL 出るセルが止まる / 他のノートと挙動が違う」と誤解される（2026-05-13 の修正対象事案）。Z-Image cell3 と同じブロッキング設計を維持すること。
+- **[HiDream] セル4 の `comfy_proc.wait()` ブロックを削除してセル4 を即完了させない**: 即完了させると Colab が idle 判定して切断する（2026-05-14 実証）。`comfy_proc.wait()` → `KeyboardInterrupt` の設計を維持すること。セル3（ヘルパー定義）とセル4（ComfyUI 起動）の順序も変えないこと。セル4 を先に実行するとヘルパー関数が未定義になる。
 - **[HiDream] `_run_tunnel` の URL regex に `*.lhr.life` 以外のパターンを追加しない**: localhost.run の welcome バナーには `https://admin.localhost.run/`、`https://x.com/localhost_run`、`https://localhost.run/about/hiring/` 等の ComfyUI と無関係な URL が含まれており、`*.localhost.run` を許可すると `admin.localhost.run` を誤マッチし、greedy フォールバック（`https://...{8,}`）を足すと `x.com/localhost_run` を誤マッチする（2026-05-13 両方実証済み）。localhost.run free/anonymous の tunnel URL は構造上必ず `*.lhr.life` であり、単独パターンで十分かつ唯一安全。Video Studio cell3 と同じ `_URL_RE = re.compile(r'https://[a-z0-9-]+\\.lhr\\.life')` 実装を維持すること。
 - **[HiDream] HiDream の ComfyUI を Video Studio や Z-Image の ComfyUI ディレクトリと共有しない**: HiDream は `/content/synbai_hidream/ComfyUI` に独立 clone する。
+- **[HiDream] プロンプトに Z-Image 系の指示応答プレフィックス（`You are an assistant... <Prompt Start>`）を付けない**: HiDream の Llama-3.1 8B **Instruct** encoder は内部で指示理解を行うため、外部プレフィックスは二重指示になり追従が劣化する。HiDream は自然な文章プロンプトをそのまま投入する（CLAUDE.md HiDream Studio セクション「プロンプトは自然言語推奨」参照）。
+- **[HiDream] `synbai_hidream_*.json` の KSampler `widgets_values` から `"randomize"` を削除しない**: 削除すると widget が 1 つずつシフトし `cfg='lcm'` / `sampler_name='normal'` / `scheduler=1` のエラーが UI 経由で再発する（2026-05-13 実証）。`control_after_generate` widget を含めるかは ComfyUI のバージョンで異なるが、HiDream の `COMFYUI_COMMIT="HEAD"` 想定では必ず含める。
 - **コード・設定・ワークフローを変更したら必ず CLAUDE.md を同時更新する**: 「実装する際は CLAUDE.md も同時に更新する」はすべての変更に適用される。セル構造・ノード構成・CUSTOM_NODES・既知の制約・してはいけないことなど、変更内容に応じた節を追記・修正する。
 - **変更・修正・追加するたびに全体のエラー/バグを検査し予想される現象を考えてから実施する**: 単発の変更でも (1) 影響範囲の洗い出し、(2) edge case（特殊文字・アポストロフィ・改行・空文字列・Unicode 等）の予想、(3) 既存セル/スクリプトとの相互作用、(4) Colab 実行時の挙動、(5) 同期対象ファイル間の整合性、を必ず確認する。例: `YAHUOKU2_WORKFLOW` を更新する際は「wildcard_text に Python 文字列を壊す文字が含まれていないか」「yahuoku2.json と setup.ipynb 埋め込みの両方で同じ JSON か」「セル4 の他のセクションを破壊していないか」を毎回チェックする。対症療法的な部分修正で先に進めず、根本原因を追って恒久対策を入れる。
 

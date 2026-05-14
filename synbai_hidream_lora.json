@@ -76,7 +76,7 @@
       ],
       "outputs": [{"name": "LATENT", "type": "LATENT", "links": [14], "slot_index": 0}],
       "properties": {"Node name for S&R": "KSampler"},
-      "widgets_values": [42, 28, 1.0, "lcm", "normal", 1.0]
+      "widgets_values": [42, "randomize", 28, 1.0, "lcm", "normal", 1.0]
     },
     {
       "id": 9, "type": "VAEDecode",
