@@ -514,6 +514,7 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **`YAHUOKU2_WORKFLOW` / `YAHUOKU3_WORKFLOW` 埋め込みに正規表現置換を使わない**: `re.sub(r"YAHUOKU2_WORKFLOW\s*=\s*'[^']*'", ...)` はアポストロフィで部分マッチになりセルが壊れる。必ずアンカーベース置換（上記「埋め込みの正しい方法」参照）を使う。
 - **`yahuoku3.json` を Drive に直置きする運用にしない**: セル4 の `YAHUOKU3_WORKFLOW` 埋め込みが正。更新は `_gen_yahuoku3.py` を編集・実行して `synbai_comfyui_setup.ipynb` ごと Drive に再アップロードする。
 - **yahuoku3 の SaveImage prefix `ヤフオク3/image` を変えない**: `ヤフオク2/image` と同じにすると出力が混在し後から区別不能になる。
+- **yahuoku3 の PREFIX 先頭の `jp_idol_kira,` を勝手に削除しない**: ユーザーの独自顔 LoRA のトリガーワード（2026-05-19 追加）。`_gen_yahuoku3.py` の PREFIX を編集する際も必ず残すこと。別の顔 LoRA に切り替える場合のみ先頭トークンを差し替えて `_gen_yahuoku3.py` を再実行する。yahuoku2 には入れない（独立した顔を使う場合は yahuoku2 側も個別に対応する）。
 - **yahuoku3 の Node 100（ポーズ側）を yahuoku2 と独立して編集しない**: yahuoku3 は yahuoku2 をコピーして Node 42 のみ差し替えた設計。Node 100 を変えたい場合は yahuoku2 を先に更新してから `_gen_yahuoku3.py` で再生成する（Node 100 を yahuoku3 だけ変えると二本のワークフロー間でポーズが乖離して混乱する）。
 - **yahuoku2 の PREFIX (Qwen3 指示) を Node 100 (pose+camera) にも書かない**: PREFIX は Node 42 (costume+bg) の wildcard_text 先頭のみ。yahuoku3 も同様。二重化するとプロンプトが重複し画質が劣化する。逆に SUFFIX は Node 100 の wildcard_text 末尾のみに置く（全シチュ共通の体テカリ表現も SUFFIX に追記済み、Node 42 に重複させない）。
 - **yahuoku2 の Pose 3 をさっぱりした表現に戻さない**: 「お尻つかみ」ポーズ（Pose 3）は肉感強化版（`Both of her hands reach back to firmly grip and squeeze the soft plump flesh...fingers sinking deep...bulge and deform visibly`）で固定。`gently spread` の表現に戻すと意図したムチッと感が失われる（2026-05-06 強化）。

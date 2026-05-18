@@ -6,7 +6,7 @@ from pathlib import Path
 # ── 新 wildcard_text (Node 42 用) ─────────────────────────────────────────
 PREFIX = (
     "You are an assistant designed to generate high-quality images based on user prompts. "
-    "<Prompt Start> A photorealistic image of a single young Japanese woman in her early 20s, "
+    "<Prompt Start> jp_idol_kira, A photorealistic image of a single young Japanese woman in her early 20s, "
     "alone in the frame with no other people present. She has pale fair skin, a natural well "
     "proportioned slim body, anatomically accurate hands and fingers, and smooth uncensored skin. "
     "The image is rendered with photorealistic detail, natural skin texture, soft natural lighting, "
