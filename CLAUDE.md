@@ -19,11 +19,17 @@ Google Colab 上で ComfyUI を起動し、ブラウザから使えるように�
 | `synbai_video_studio.ipynb` | Wan 2.2 I2V 動画生成（Single / Chain / FLF の 3 モード） | 動画生成時 | **L4 専用** |
 | `synbai_hidream_setup.ipynb` | HiDream Studio 初回セットアップ・構成変更時 | たまに（初回 or 変更時のみ） | **L4 専用** |
 | `synbai_hidream.ipynb` | HiDream-I1 Dev FP8 画像生成（LoRA 対応） | 画像生成時 | **L4 専用** |
+| `synbai_discord_bridge.ipynb` | **Discord 経由スマホ運用**（Z-Image Turbo、yahuoku2/3） | Discord で画像生成したいとき | T4/L4 |
+| `synbai_discord_bridge_hidream.ipynb` | **Discord 経由スマホ運用**（HiDream-I1 Dev FP8、LoRA 対応） | Discord で HiDream 生成したいとき | **L4 専用** |
+| `synbai_discord_bridge_video.ipynb` | **Discord 経由スマホ運用**（Wan 2.2 I2V 動画生成、Single / Chain / FLF） | Discord で動画生成したいとき | **L4 専用** |
 
 **実行順 (Z-Image Turbo)**: 初回は setup → 以降は使用ノートのみ。
 **実行順 (Video Studio)**: 初回は `synbai_video_studio_setup.ipynb` → 以降は `synbai_video_studio.ipynb` のみ。
 **実行順 (HiDream)**: 初回は `synbai_hidream_setup.ipynb` → 以降は `synbai_hidream.ipynb` のみ。
-**排他注意**: Z-Image Turbo / Video Studio / HiDream はすべて ComfyUI が 8188 ポートを占有するため同時起動不可。
+**実行順 (Discord Bridge Z-Image)**: Z-Image Turbo の setup が完了済みであること → `synbai_discord_bridge.ipynb` を実行。
+**実行順 (Discord Bridge HiDream)**: HiDream の setup が完了済みであること → `synbai_discord_bridge_hidream.ipynb` を実行。
+**実行順 (Discord Bridge Video)**: Video Studio の setup が完了済みであること → `synbai_discord_bridge_video.ipynb` を実行。
+**排他注意**: Z-Image Turbo / Video Studio / HiDream / Discord Bridge (Z-Image) / Discord Bridge (HiDream) / Discord Bridge (Video) はすべて ComfyUI が 8188 ポートを占有するため同時起動不可。これらのノートは同時に 1 本のみ起動すること。
 
 ### 設計原則
 
@@ -257,6 +263,9 @@ project_root/
 ├── synbai_hidream.ipynb                   # HiDream Studio 使用ノート（画像生成時、毎セッション）
 ├── synbai_hidream_official.json           # HiDream 公式最小構成 WF（UI 参照用、bundle に同梱）
 ├── synbai_hidream_lora.json               # HiDream LoRA 3 段直列 WF（UI 参照用、bundle に同梱）
+├── synbai_discord_bridge.ipynb            # Discord Bridge — Z-Image Turbo スマホ運用（既存ノートと排他）
+├── synbai_discord_bridge_hidream.ipynb    # Discord Bridge — HiDream Studio スマホ運用（既存ノートと排他）
+├── synbai_discord_bridge_video.ipynb      # Discord Bridge — Video Studio スマホ運用（既存ノートと排他）
 └── README.md                              # (任意) 利用者向けの使い方
 ```
 
@@ -333,6 +342,116 @@ project_root/
 - LoRA: `_build_lora_workflow()` で使用枚数分のノードを動的構築（静的スロットではない）
 - `USER_LORAS` がセル間で消えた場合のガード (`if 'USER_LORAS' not in globals(): USER_LORAS = []`) をセル3/4 冒頭に配置（セル3 = ヘルパー定義、セル4 = ComfyUI 起動）
 
+### Discord Bridge ノート (`synbai_discord_bridge.ipynb`) のセル構造
+
+| # | 種類 | 役割 |
+|---|---|---|
+| 0 | Markdown | タイトル・**既存ノートとの排他注意**・Discord Bot セットアップ手順（Bot 作成 / Token 取得 / Colab Secrets 登録）・コマンドリファレンス |
+| 1 | Code | **設定**: `DRIVE_KIND` / `PROJECT_DIR="SYNBAI_ComfyUI"`（Z-Image Turbo と共有）/ `COMFY_PORT=8188` / `ENABLE_TUNNEL=False` / `ENABLE_CLAUDE_REFINE=True` / Colab Secrets 読み込み（`DISCORD_BOT_TOKEN` / `DISCORD_CHANNEL_ID` / `DISCORD_GUILD_ID` / `ANTHROPIC_API_KEY`） |
+| 2 | Code | GPU 確認 + Drive マウント + **bundle 存在チェック**（`comfyui_bundle.tar.zst` を再利用、未発見なら setup ノート実行案内）+ bundle 展開 + **uv pip install**（ComfyUI 依存 + `discord.py` + `anthropic` + `google-api-python-client`）+ モデル copy（parallel 2）+ Drive API 認証 |
+| 3 | Code | ComfyUI **非ブロッキング** Popen 起動（`comfy_proc` を globals に保持、`.wait()` しない）+ `_wait_port` 待機 + オプションで cloudflared（`ENABLE_TUNNEL=True` 時） |
+| 4 | Code | **WF テンプレート**: `_load_wildcard_texts(variant)` で yahuoku2/3.json の Node 42/100 を runtime 読み込み + `_make_yahuoku_wf(variant)` で API 形式 dict を構築 + `WF_ZIMAGE_FREE`（Z-Image 最小構成 API 形式直書き） |
+| 5 | Code | **ヘルパー定義**: `_submit_workflow` / `_wait_for_completion_images` / `generate_yahuoku` / `generate_zimage` / `claude_refine_prompt` / `claude_refine_yahuoku_scene` / `claude_generate_yahuoku_scenes` / `add_yahuoku_scenes` / `clear_yahuoku_extras` / `list_yahuoku_extras` / `_drive_share_link` + `_lora_overrides = {}` セッション変数 |
+| 6 | Code | **Discord bot ブロック実行**: スラッシュコマンド 14 個登録（`/yahuoku2` `/yahuoku3` `/yahuoku2_add` `/yahuoku3_add` `/yahuoku2_list_extras` `/yahuoku3_list_extras` `/yahuoku2_clear_extras` `/yahuoku3_clear_extras` `/zimage` `/free` `/lora_set` `/lora_reset` `/queue` `/cancel`）+ `await bot.start(DISCORD_BOT_TOKEN)`（Colab idle 切断防止）+ `KeyboardInterrupt` クリーンアップ |
+
+**Discord Bridge の設計差異（他ノートとの違い）:**
+- **既存 Z-Image Turbo の `comfyui_bundle.tar.zst` と Drive モデルを再利用**（setup ノートの再実行不要、`PROJECT_DIR` を同じ値にする）
+- `synbai_comfyui.ipynb` と同じ 8188 ポートを使うため**排他起動**（どちらか片方のみ）
+- セル3 が ComfyUI を非ブロッキング起動し、セル6 が `await bot.start()` で Colab をブロック継続（idle 死防止）
+- WF は UI 形式（yahuoku2/3.json）をファイルから読むのではなく API 形式の Python dict を手書きし、wildcard_text だけ runtime に JSON から取得（`_ui_to_api()` 汎用変換は KSampler `control_after_generate` 等の hidden widget 問題があるため採用しない）
+- LoRA strength は `/lora_set` コマンドで `_lora_overrides` セッション変数を更新し、次回生成に反映（ノート再起動でリセット）
+- `/yahuoku2` `/yahuoku3` の `prompt` 引数は任意（日本語可）。指定時は `claude_refine_yahuoku_scene()` で英訳後、Node 42 wildcard_text の PREFIX（Qwen3 指示文 + 共通被写体記述、yahuoku3 は jp_idol_kira トリガー含む）を保持して `{ガチャ}` 部のみ**完全置換**する。Claude API 失敗時はコマンドをエラー終了（日本語素通し禁止）。Node 100（ポーズ）は常にガチャのまま。
+- `/yahuoku2_add` `/yahuoku3_add` はガチャプール**拡張**コマンド（prompt の完全置換とは別物）。`scenes:"看護師、教師"` で個別指定、`count_add:N` で Claude 自動生成、両方併用可。追加シチュは `DRIVE_BASE/discord_extra_scenes.json` に永続保存し、次の `/yahuoku2`・`/yahuoku3` から自動的に拡張プールでガチャを引く。`yahuoku2.json` / `yahuoku3.json` 本体は一切変更しない。セル4 で `_ORIGINAL_SCENES_2` / `_ORIGINAL_SCENES_3` として静的に読み込み、`_extra_scenes` と合わせて `_make_yahuoku_wf()` の `is None` 分岐で `PREFIX + '{' + '|'.join(original + extras) + '}'` を構築する。
+
+**Colab Secrets 一覧（Discord Bridge で必要なもの）:**
+
+| Secret 名 | 内容 | 必須 |
+|---|---|---|
+| `DISCORD_BOT_TOKEN` | Discord Bot のトークン（Bot ページ → Token） | 必須 |
+| `DISCORD_CHANNEL_ID` | Bot が応答するチャンネルの ID（開発者モードで右クリックコピー） | 必須 |
+| `DISCORD_GUILD_ID` | Bot を招待したサーバーの ID（開発者モードで右クリックコピー） | 必須 |
+| `ANTHROPIC_API_KEY` | Anthropic API キー（`/free` コマンドの Claude 整形用） | `ENABLE_CLAUDE_REFINE=True` 時必須 |
+
+**スラッシュコマンド一覧:**
+
+| コマンド | 引数 | 動作 |
+|---|---|---|
+| `/yahuoku2 count:N [prompt:"..."]` | count=1〜50, prompt=任意（日本語可） | yahuoku2 を N 枚生成。prompt 指定時は Claude が英訳して衣装+背景を**完全置換固定**（Node 100 ポーズガチャは維持） |
+| `/yahuoku3 count:N [prompt:"..."]` | count=1〜50, prompt=任意（日本語可） | yahuoku3 を N 枚生成（jp_idol_kira 顔 LoRA 保持）。prompt 挙動は yahuoku2 と同じ |
+| `/yahuoku2_add [scenes:"..."] [count_add:N]` | scenes=日本語可・カンマ区切り, count_add=1〜20 | yahuoku2 ガチャプールに新シチュを永続追加。`discord_extra_scenes.json` に保存。以降の `/yahuoku2` はデフォルト＋追加分からランダム選択 |
+| `/yahuoku3_add [scenes:"..."] [count_add:N]` | scenes=日本語可・カンマ区切り, count_add=1〜20 | yahuoku3 ガチャプールに新シチュを永続追加。挙動は yahuoku2_add と同じ |
+| `/yahuoku2_list_extras` | — | yahuoku2 の追加シチュ一覧を表示 |
+| `/yahuoku3_list_extras` | — | yahuoku3 の追加シチュ一覧を表示 |
+| `/yahuoku2_clear_extras` | — | yahuoku2 の追加シチュを全削除してデフォルト 26 シチュに戻す |
+| `/yahuoku3_clear_extras` | — | yahuoku3 の追加シチュを全削除してデフォルト 11 シチュに戻す |
+| `/zimage prompt:"..." count:N` | prompt, count=1〜20 | Z-Image フリープロンプト生成（PREFIX 自動付与） |
+| `/free prompt:"..." count:N` | prompt, count=1〜20 | Claude (Haiku) で英文整形 → Z-Image 生成 |
+| `/lora_set lora_node:"..." strength_model:0.7 strength_clip:0.7` | lora_node, 2 強度 | `_lora_overrides` に保存、次回生成に反映 |
+| `/lora_reset` | — | `_lora_overrides` を空にリセット |
+| `/queue` | — | ComfyUI の残キュー数を表示 |
+| `/cancel` | — | キューをクリアして現在の生成を中断 |
+
+### HiDream Discord Bridge ノート (`synbai_discord_bridge_hidream.ipynb`) のセル構造
+
+| # | 種類 | 役割 |
+|---|---|---|
+| 0 | Markdown | タイトル・**L4 GPU 専用注意**・既存ノートとの排他注意・Discord Bot セットアップ手順・コマンドリファレンス |
+| 1 | Code | **設定**: `DRIVE_KIND` / `PROJECT_DIR="synbai/hidream"`（HiDream と共有）/ `COMFY_PORT=8188` / `ENABLE_TUNNEL=False` / `ENABLE_CLAUDE_REFINE=True` / Colab Secrets 読み込み |
+| 2 | Code | GPU 確認（L4 チェック）+ Drive マウント + **bundle 存在チェック**（`hidream_bundle.tar.zst` を再利用）+ bundle 展開 + **uv pip install**（ComfyUI 依存 + `discord.py` + `anthropic` + `google-api-python-client`）+ モデル copy（parallel 2）+ LoRA copy + Drive API 認証 |
+| 3 | Code | ComfyUI **非ブロッキング** Popen 起動（`comfy_proc` を globals に保持、`.wait()` しない）+ `_wait_port` + pre-warm + localhost.run SSH トンネル + URL 取得後に完了 |
+| 4 | Code | `WF_HIDREAM_DEV` Python 辞書 + `_build_lora_workflow()` + `_submit_workflow()` + `_wait_for_completion_image()` + `generate_image_discord()`（`_session_loras` 統合）+ `claude_refine_prompt()` + `_drive_share_link()` + `_session_loras = []` |
+| 5 | Code | **Discord bot ブロック実行**: スラッシュコマンド 6 個（`/generate` `/free` `/lora_add` `/lora_clear` `/queue` `/cancel`）+ `await bot.start(DISCORD_BOT_TOKEN)`（Colab idle 切断防止）+ `KeyboardInterrupt` クリーンアップ |
+
+**HiDream Bridge の設計差異（Z-Image Bridge との違い）:**
+- **`hidream_bundle.tar.zst` と Drive モデル（`synbai/hidream/`）を再利用**（HiDream setup ノートが完了済みであること）
+- `synbai_hidream.ipynb` と同じ 8188 ポートを使うため**排他起動**
+- WF は HiDream API 形式の Python dict を直書き（`WF_HIDREAM_DEV` + `_build_lora_workflow()`）— yahuoku WF のような wildcard_text 読み込みは不要
+- `/lora_add` でセッション LoRA リスト（`_session_loras`、最大 3 枚）を組み立て、`/generate` 実行時に `_build_lora_workflow()` で動的直列構築
+- プロンプトは自然言語推奨（Z-Image 系プレフィックスを付けない — HiDream Llama-3.1 8B 設計）
+- `/free` の Claude 整形プロンプトは HiDream 向け（instruction prefix なし、自然文スタイル）
+
+**スラッシュコマンド一覧（HiDream Bridge）:**
+
+| コマンド | 引数 | 動作 |
+|---|---|---|
+| `/generate prompt:"..." count:N` | prompt, count=1〜10 | HiDream 生成（セッション LoRA を使用） |
+| `/free prompt:"..." count:N` | prompt, count=1〜10 | Claude (Haiku) で英文整形 → HiDream 生成 |
+| `/lora_add name:"..." strength:0.8` | name, strength=0.8, strength_clip=0.8 | セッション LoRA に追加（最大 3 枚） |
+| `/lora_clear` | — | セッション LoRA リストをリセット |
+| `/queue` | — | ComfyUI の残キュー数を表示 |
+| `/cancel` | — | キューをクリアして現在の生成を中断 |
+
+### Video Studio Discord Bridge ノート (`synbai_discord_bridge_video.ipynb`) のセル構造
+
+| # | 種類 | 役割 |
+|---|---|---|
+| 0 | Markdown | タイトル・**L4 GPU 専用注意**・既存ノートとの排他注意・Discord Bot セットアップ手順・コマンドリファレンス（入力画像の貼り付け方含む） |
+| 1 | Code | **設定**: `DRIVE_KIND` / `PROJECT_DIR="synbai/video_studio"`（Video Studio と共有）/ `COMFY_PORT=8188` / `ENABLE_TUNNEL=False` / Colab Secrets 読み込み（`DISCORD_BOT_TOKEN` / `DISCORD_CHANNEL_ID` / `DISCORD_GUILD_ID`） |
+| 2 | Code | GPU 確認（L4 チェック）+ Drive マウント + **bundle 存在チェック**（`video_studio_bundle.tar.zst` を再利用）+ bundle 展開 + **uv pip install**（ComfyUI 依存 + `discord.py` + `google-api-python-client`）+ モデル copy（parallel 2）+ `TI2V_5B_AVAILABLE` 判定 + Drive API 認証 |
+| 3 | Code | `WF_A14B` / `WF_5B` / `WF_FLF` Python 辞書定義（API 投入用）+ ComfyUI **非ブロッキング** Popen 起動（`comfy_proc` を globals に保持）+ `_wait_port` + pre-warm + localhost.run SSH トンネル + `_url_event.wait(timeout=300)` で URL 確認後に完了 |
+| 4 | Code | **ヘルパー定義**: `_upload_image` / `_submit_workflow` / `_wait_for_completion` / `_extract_last_frame` / `_stitch_videos` / `_duration_to_frames` / `generate_video_discord` / `generate_chained_discord` / `generate_video_flf_discord` / `_download_url_sync` / `_drive_share_link` |
+| 5 | Code | **Discord bot ブロック実行**: スラッシュコマンド 5 個（`/single` `/chain` `/flf` `/queue` `/cancel`）+ `await bot.start(DISCORD_BOT_TOKEN)`（Colab idle 切断防止）+ `KeyboardInterrupt` クリーンアップ |
+
+**Video Studio Bridge の設計差異（他 Bridge との違い）:**
+- **`video_studio_bundle.tar.zst` と Drive モデル（`synbai/video_studio/`）を再利用**（Video Studio setup ノートが完了済みであること）
+- `/single` / `/chain` / `/flf` コマンドは `discord.Attachment` 型の入力画像パラメータを受け取る — Discord にファイルを添付してコマンドを実行
+- `_download_url_sync()` で添付ファイルを `/tmp/` にダウンロードし、`_upload_image()` で ComfyUI にアップロード（`/upload/image` エンドポイント）
+- 動画出力は通常 8MB 超のため `_reply_video()` が自動でサイズ判定し、8MB 未満なら直接送信・超過なら `_drive_share_link()` で Drive 共有リンクを返す
+- `/flf` は start 画像と end 画像の 2 枚を受け取る（他コマンドは 1 枚）
+- `/chain` は 2〜4 セグメントのチェーン生成（前セグメント最終フレームを次の入力に自動利用）
+- `TI2V_5B_AVAILABLE` が False の場合 `/single` `/chain` は A14B のみ使用（5B モデルが存在しない場合）
+- ANTHROPIC_API_KEY は不要（Video Studio は Claude 整形コマンドなし）
+
+**スラッシュコマンド一覧（Video Studio Bridge）:**
+
+| コマンド | 引数 | 動作 |
+|---|---|---|
+| `/single image:画像 prompt:"..." resolution:"..."` | image（必須）, prompt, resolution=832x480 | 1 セグメント動画生成（A14B） |
+| `/chain image:画像 prompt:"..." segments:N resolution:"..."` | image（必須）, prompt, segments=2〜4, resolution=832x480 | チェーン動画生成（前セグメント末尾→次入力） |
+| `/flf start:画像 end:画像 prompt:"..." resolution:"..."` | start/end（必須）, prompt, resolution=832x480 | First-Last Frame 補間動画生成 |
+| `/queue` | — | ComfyUI の残キュー数を表示 |
+| `/cancel` | — | キューをクリアして現在の生成を中断 |
+
 ---
 
 ## Colab / Drive 前提
@@ -371,7 +490,7 @@ Claude Code で編集後、動作確認は Colab 上で行う必要がある(ロ
 ```bash
 python -X utf8 -c "
 import json
-for name in ['synbai_comfyui.ipynb', 'synbai_comfyui_setup.ipynb', 'synbai_video_studio_setup.ipynb', 'synbai_video_studio.ipynb', 'synbai_hidream_setup.ipynb', 'synbai_hidream.ipynb']:
+for name in ['synbai_comfyui.ipynb', 'synbai_comfyui_setup.ipynb', 'synbai_video_studio_setup.ipynb', 'synbai_video_studio.ipynb', 'synbai_hidream_setup.ipynb', 'synbai_hidream.ipynb', 'synbai_discord_bridge.ipynb', 'synbai_discord_bridge_hidream.ipynb', 'synbai_discord_bridge_video.ipynb']:
     json.load(open(name, encoding='utf-8'))
     print(f'valid: {name}')
 for name in ['synbai_video_workflow_a14b.json', 'synbai_video_workflow_5b.json', 'synbai_video_workflow_flf.json', 'synbai_hidream_official.json', 'synbai_hidream_lora.json']:
@@ -498,6 +617,16 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[HiDream] 3 LoRA 同時使用の強度に注意**: 3 枚同時に `strength=1.0` で使用すると過学習的な効果が累積する。2 枚以上同時使用時は `strength=0.6〜0.8` を推奨。
 - **[HiDream] UI 用 WF JSON の KSampler `widgets_values` には `"randomize"` を入れる**: ComfyUI 0.20 系以降で KSampler ノードに `control_after_generate` widget が追加されたため、`[seed, steps, cfg, sampler_name, scheduler, denoise]` の 6 要素配列だと widget が 1 つずつ右にシフトして「cfg='lcm', sampler_name='normal', scheduler=1」というエラー 3 連を起こす（2026-05-13 実証）。正しい並びは `[seed, "randomize", steps, cfg, sampler_name, scheduler, denoise]` の 7 要素。cell3 の Python `_submit_workflow()` はキー名 dict 管理なので影響を受けない（UI 経由のみ問題）。
 - **[Video Studio] cell3 が `Database upgraded → Stopped server` で即終了する**: ComfyUI が DB マイグレーション直後に silent crash している状態。cell3 が自動で `[diag]` ブロック（ログ末尾 150 行 + 復旧ガイド）を出力するのでエラー内容を確認する。`ImportError` / `ModuleNotFoundError` → setup 再実行。それ以外のエラーなしで `Stopped server` だけ → `COMFYUI_COMMIT` を HEAD → 特定ハッシュにピン止め（Colab で `!git -C /content/synbai_video_studio/ComfyUI rev-parse HEAD` で現在値を確認）。全ログは `!cat /content/comfyui_video_studio.log`。
+- **[Discord Bridge] Jupyter/Colab カーネルは既にイベントループを持つため `asyncio.run()` は `RuntimeError` になる**: Jupyter カーネルは起動時から asyncio イベントループを実行中であり、`asyncio.run()` を呼ぶと `RuntimeError: asyncio.run() cannot be called from a running event loop` が発生する。Bot 起動はすべて `await bot.start(DISCORD_BOT_TOKEN)` を直接セルに書く（IPython は Python 3.7+ のトップレベル `await` に対応、既存ループを再利用してブロックする）。2026-05-19 Colab 実機検証済み。
+- **[Discord Bridge] Colab セッション切れ（12〜24h）で Discord bot ごと停止する**: 割り切り仕様。再起動はノート全セル実行。常駐用途は RunPod 等の常時起動環境への移行を将来検討する。
+- **[Discord Bridge] Discord bot が応答しない場合の切り分け**: (1) Colab セッションが切れていないか確認 → (2) セル6 が実行中かチェック → (3) `DISCORD_CHANNEL_ID` が正しいか確認 → (4) Bot 招待権限（applications.commands スコープ）が付いているか確認 → (5) `/queue` で ComfyUI の疎通確認。
+- **[Discord Bridge] `/free` コマンドで Anthropic API レート制限エラーが出る**: `claude_refine_prompt()` はエラー時にユーザー入力プロンプトをそのままフォールバックとして返すため、画像生成自体は継続する。レート制限が頻発する場合は `ENABLE_CLAUDE_REFINE=False` に設定する。
+- **[Discord Bridge] Discord ファイルアップロード上限 (24MB) を超える画像は Drive 共有リンクで返す**: `_drive_share_link()` が `google-api-python-client` の Drive API v3 経由でリンクを生成する。Drive API の認証は cell2 の `auth.authenticate_user()` で完了している必要がある。
+- **[Discord Bridge] `_lora_overrides` はノート再起動でリセットされる**: `/lora_set` で変更した LoRA strength は `_lora_overrides` セッション変数に保持されるため、セル5 を再実行するかノートを再起動するとデフォルト値に戻る。
+- **[Discord Bridge Video] 動画ファイルは通常 8MB を超えるため Discord に直接送信できない**: `_reply_video()` が自動でサイズ判定し、8MB 超の場合は Drive 共有リンクを返す。Drive API の認証は cell2 の `google.auth.default()` で完了している必要がある。
+- **[Discord Bridge Video] 入力画像は Discord の添付ファイルとして渡す**: コマンド実行時に画像をドラッグ&ドロップして添付する。`_download_url_sync()` が `/tmp/` にダウンロードし `_upload_image()` で ComfyUI に渡す。URL だけのテキスト入力は受け付けない。
+- **[Discord Bridge Video] チェーン生成は時間がかかる**: 1 セグメントあたり 5〜15 分（A14B）× 最大 4 段 = 最大 60 分。Discord の Interaction timeout (15 分) を超えるため、`await itx.response.defer()` で先に応答し `followup.send()` で結果を返す設計にしている。
+- **[Discord Bridge Video] `TI2V_5B_AVAILABLE` が False の場合は `/single` `/chain` が A14B のみで動作する**: 5B モデルが Drive にない状態でも A14B コマンドは使用可能。`/flf` は常に A14B を使用するため影響を受けない。
 
 ---
 
@@ -547,6 +676,27 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[HiDream] HiDream の ComfyUI を Video Studio や Z-Image の ComfyUI ディレクトリと共有しない**: HiDream は `/content/synbai_hidream/ComfyUI` に独立 clone する。
 - **[HiDream] プロンプトに Z-Image 系の指示応答プレフィックス（`You are an assistant... <Prompt Start>`）を付けない**: HiDream の Llama-3.1 8B **Instruct** encoder は内部で指示理解を行うため、外部プレフィックスは二重指示になり追従が劣化する。HiDream は自然な文章プロンプトをそのまま投入する（CLAUDE.md HiDream Studio セクション「プロンプトは自然言語推奨」参照）。
 - **[HiDream] `synbai_hidream_*.json` の KSampler `widgets_values` から `"randomize"` を削除しない**: 削除すると widget が 1 つずつシフトし `cfg='lcm'` / `sampler_name='normal'` / `scheduler=1` のエラーが UI 経由で再発する（2026-05-13 実証）。`control_after_generate` widget を含めるかは ComfyUI のバージョンで異なるが、HiDream の `COMFYUI_COMMIT="HEAD"` 想定では必ず含める。
+- **[Discord Bridge] `synbai_discord_bridge.ipynb` / `synbai_discord_bridge_hidream.ipynb` / `synbai_discord_bridge_video.ipynb` と他の usage ノートを同時に起動しない**: 8188 ポートが競合して両方クラッシュする。Z-Image / HiDream / Video Studio / Discord Bridge (Z) / Discord Bridge (HD) / Discord Bridge (Video) のうち常に 1 本のみ起動する。
+- **[Discord Bridge] 既存ノート（`synbai_comfyui.ipynb` 等）に Discord 連携を統合しない**: ユーザー指定により Discord 機能は `synbai_discord_bridge.ipynb` に完全分離。既存ノートへのコード追加は禁止。
+- **[Discord Bridge] Discord Bot トークンをノートブックにハードコードしない**: Colab Secrets（`userdata.get('DISCORD_BOT_TOKEN')`）のみで管理する。
+- **[Discord Bridge] `_channel_ok(itx)` チェックを外さない**: `DISCORD_CHANNEL_ID` 以外のチャンネルからのコマンドを弾く安全機構。外すとサーバー全体からコマンドを受け付けてしまう。
+- **[Discord Bridge] `tree.sync()` をグローバル sync に変更しない**: `guild=_GUILD` 指定のギルド限定 sync が即時反映（数秒）。グローバル sync は最大 1 時間の反映遅延が生じる。
+- **[Discord Bridge] `_ui_to_api()` 汎用変換で yahuoku WF を生成しない**: KSampler の `control_after_generate` 等の hidden widget を `inputs` 配列に含めない ComfyUI の仕様上、自動変換は破綻する。`_make_yahuoku_wf()` の手書き API dict + wildcard_text の runtime 読み込み方式を維持すること。
+- **[Discord Bridge] `PROJECT_DIR` を Z-Image Turbo と異なる値にしない（デフォルト構成）**: `SYNBAI_ComfyUI` を共有することで `comfyui_bundle.tar.zst` とモデルを再利用できる。完全分離したい場合のみ別名にする（その場合 setup ノートの再実行が必要になる）。
+- **[Discord Bridge Video] `PROJECT_DIR` を Video Studio と同じ値 `synbai/video_studio` にする**: `video_studio_bundle.tar.zst` とモデルキャッシュを再利用するため `synbai_video_studio.ipynb` と同じ値を使う。異なる値にすると bundle が見つからず起動できない。
+- **[Discord Bridge Video] `/flf` コマンドで start/end 画像の 2 枚両方を添付すること**: 1 枚だけ添付してコマンド実行するとエラーになる。Discord の `/flf start:画像1 end:画像2` 形式で両方指定する。
+- **[Discord Bridge Video] `_download_url_sync()` のダウンロード先 `/tmp/` はセッション揮発性**: Colab セッション再起動後は `/tmp/` が消える。再起動後は新しいファイルを添付して再生成すること。
+- **[Discord Bridge Video] Drive API 認証に `google.auth.default()` を使う**: Video Studio Bridge では `auth.authenticate_user()` ではなく `google.auth.default()` で認証する（Colab ランタイム内蔵の Application Default Credentials を利用）。Drive スコープ不足で `_drive_share_link()` が失敗した場合は cell2 でスコープ付きの再認証が必要。
+- **[Discord Bridge] Discord bot セルで `asyncio.run()` を使わない**: Jupyter/Colab カーネルは既にイベントループを実行中であり `asyncio.run(bot.start(...))` は `RuntimeError` になる。`await bot.start(DISCORD_BOT_TOKEN)` に置き換えること（IPython のトップレベル await を使用）。
+- **[Discord Bridge] `/yahuoku2` `/yahuoku3` の prompt 引数で日本語のまま wildcard_text に投入しない**: 必ず `claude_refine_yahuoku_scene()` で英文化してから Node 42 に投入する。Claude API が失敗した場合はコマンドをエラー終了させ、生成は実行しない（Qwen3 エンコーダで日本語をそのまま処理すると品質が大幅劣化する）。
+- **[Discord Bridge] `/yahuoku2` `/yahuoku3` の Claude 出力で `{` `}` `|` `"` を許可しない**: dynamic prompts 構文を壊しランタイムエラーや意図しないシーン展開を招く。`_make_yahuoku_wf()` 内でサニタイズしていること。
+- **[Discord Bridge] `_extract_prefix()` の `{` 検出失敗時は黙ってフォールバックしない**: yahuoku2/3.json の Node 42 が破損している兆候なので必ず RuntimeError で停止すること。
+- **[Discord Bridge] `_make_yahuoku_wf()` の Text Concatenate node に `clean_whitespace` を入れる**: WAS Node Suite v2.x 以降で `clean_whitespace` が必須入力になった（旧バージョンで保存した yahuoku2/3.json の `widgets_values` には含まれていない）。cell4 の `'101'` ノードには `'clean_whitespace': 'true'` を明示的に追加すること。ない場合 `/prompt` が 400 `Required input is missing: clean_whitespace` を返す（2026-05-20 実機検証）。
+- **[Discord Bridge] `discord_extra_scenes.json` を手動編集する場合は配列要素に `{` `}` `|` `"` を入れない**: `add_yahuoku_scenes()` / `claude_generate_yahuoku_scenes()` のサニタイズはコマンド経由のみ機能する。手動で直接 JSON を書き換えた場合はサニタイズが効かず、dynamic prompts 構文が壊れてランタイムエラーになる。
+- **[Discord Bridge] `_save_extra_scenes` の atomic write（tmp → os.replace）を外さない**: Drive FUSE の partial write（書き込み途中で Colab が切断された場合）で JSON が破損し、次回起動時に `json.JSONDecodeError` で起動失敗する。tmp ファイルへの書き込み後に `os.replace` で原子的差し替えする設計を維持すること。
+- **[Discord Bridge] `_extra_scenes` を書き換える際は `yahuoku2` / `yahuoku3` 両 key を必ず維持する**: 片方の key が欠落すると `_make_yahuoku_wf()` や `list_yahuoku_extras()` で `KeyError` が発生する。`_load_extra_scenes()` は両 key を保証するが、コード改変時に注意。
+- **[Discord Bridge] `_extract_scenes()` が `{` `}` を検出できない場合は黙ってフォールバックしない**: yahuoku2/3.json の Node 42 wildcard_text の構造が壊れている兆候であり、`RuntimeError` を上げて起動を止めること。空リストにフォールバックすると「シチュなし」で静かに壊れた状態になる。
+- **[Discord Bridge] `discord_extra_scenes.json` が JSON 破損している場合は黙って空に初期化しない**: `json.JSONDecodeError` が発生した時点で起動失敗させる設計（`_load_extra_scenes()` で try/except しない）。壊れた JSON を黙ってリセットすると、ユーザーが追加済みのシチュが消えても気付けない。
 - **コード・設定・ワークフローを変更したら必ず CLAUDE.md を同時更新する**: 「実装する際は CLAUDE.md も同時に更新する」はすべての変更に適用される。セル構造・ノード構成・CUSTOM_NODES・既知の制約・してはいけないことなど、変更内容に応じた節を追記・修正する。
 - **変更・修正・追加するたびに全体のエラー/バグを検査し予想される現象を考えてから実施する**: 単発の変更でも (1) 影響範囲の洗い出し、(2) edge case（特殊文字・アポストロフィ・改行・空文字列・Unicode 等）の予想、(3) 既存セル/スクリプトとの相互作用、(4) Colab 実行時の挙動、(5) 同期対象ファイル間の整合性、を必ず確認する。例: `YAHUOKU2_WORKFLOW` を更新する際は「wildcard_text に Python 文字列を壊す文字が含まれていないか」「yahuoku2.json と setup.ipynb 埋め込みの両方で同じ JSON か」「セル4 の他のセクションを破壊していないか」を毎回チェックする。対症療法的な部分修正で先に進めず、根本原因を追って恒久対策を入れる。
 
