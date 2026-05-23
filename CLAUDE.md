@@ -350,18 +350,39 @@ project_root/
 | 1 | Code | **設定**: `DRIVE_KIND` / `PROJECT_DIR="SYNBAI_ComfyUI"`（Z-Image Turbo と共有）/ `COMFY_PORT=8188` / `ENABLE_TUNNEL=False` / `ENABLE_CLAUDE_REFINE=True` / Colab Secrets 読み込み（`DISCORD_BOT_TOKEN` / `DISCORD_CHANNEL_ID` / `DISCORD_GUILD_ID` / `ANTHROPIC_API_KEY`） |
 | 2 | Code | GPU 確認 + Drive マウント + **bundle 存在チェック**（`comfyui_bundle.tar.zst` を再利用、未発見なら setup ノート実行案内）+ bundle 展開 + **uv pip install**（ComfyUI 依存 + `discord.py` + `anthropic` + `google-api-python-client`）+ モデル copy（parallel 2）+ Drive API 認証 |
 | 3 | Code | ComfyUI **非ブロッキング** Popen 起動（`comfy_proc` を globals に保持、`.wait()` しない）+ `_wait_port` 待機 + オプションで cloudflared（`ENABLE_TUNNEL=True` 時） |
-| 4 | Code | **WF テンプレート**: `_load_wildcard_texts(variant)` で yahuoku2/3.json の Node 42/100 を runtime 読み込み + `_make_yahuoku_wf(variant)` で API 形式 dict を構築 + `WF_ZIMAGE_FREE`（Z-Image 最小構成 API 形式直書き） |
-| 5 | Code | **ヘルパー定義**: `_submit_workflow` / `_wait_for_completion_images` / `generate_yahuoku` / `generate_zimage` / `claude_refine_prompt` / `claude_refine_yahuoku_scene` / `claude_generate_yahuoku_scenes` / `add_yahuoku_scenes` / `clear_yahuoku_extras` / `list_yahuoku_extras` / `_drive_share_link` + `_lora_overrides = {}` セッション変数 |
-| 6 | Code | **Discord bot ブロック実行**: スラッシュコマンド 14 個登録（`/yahuoku2` `/yahuoku3` `/yahuoku2_add` `/yahuoku3_add` `/yahuoku2_list_extras` `/yahuoku3_list_extras` `/yahuoku2_clear_extras` `/yahuoku3_clear_extras` `/zimage` `/free` `/lora_set` `/lora_reset` `/queue` `/cancel`）+ `await bot.start(DISCORD_BOT_TOKEN)`（Colab idle 切断防止）+ `KeyboardInterrupt` クリーンアップ |
+| 4 | Code | **WF テンプレート**: `_load_wildcard_texts(variant)` で yahuoku2/3.json の Node 42/100 を runtime 読み込み + `_extract_prefix` / `_extract_suffix` / `_inject_trigger` / `_sanitize_pool_item` + `_make_yahuoku_wf(variant, costume_pool, pose_pool)` で API 形式 dict を構築（ガチャ構文 `{A\|B}` 維持・プールは毎回 Grok 生成） |
+| 5 | Code | **ヘルパー定義**: `_submit_workflow` / `_wait_for_completion_images` / `generate_yahuoku(variant, count, costume_pool, pose_pool)` / `_drive_share_link` + `_lora_overrides = {}` セッション変数。**Grok 会話エンジン**: `_NL_TOOLS`（6 ツール）/ `_CHAT_SYSTEM` / `_prune_history()` / `_execute_tool()` / `chat_turn()` / `_chat_history` / `_chat_history_lock` / `_RESET_WORDS` |
+| 6 | Code | **診断セル**（オプション実行）: ComfyUI プロセス確認・ポート疎通・ログ末尾・WF 疎通テスト |
+| 7 | Code | **Discord bot ブロック実行**: スラッシュコマンド **5** 個登録（`/lora_set` `/lora_reset` `/queue` `/cancel` `/chat_reset`）+ **`on_message` イベントハンドラ**（全テキストメッセージを `chat_turn` へ）+ `await bot.start(DISCORD_BOT_TOKEN)`（Colab idle 切断防止）+ `KeyboardInterrupt` クリーンアップ |
+
+**会話型ディスカッション相棒モード（チャット入力・メイン操作）:**
+
+`DISCORD_CHANNEL_ID` にテキストを投稿するだけで Grok が意図を解釈して画像を生成する。スラッシュコマンド（5 個）との併用可。
+
+- **Grok が毎回 `costume_pool` と `pose_pool` を新規生成**: プールは使い捨て、Drive 永続化なし
+- **ガチャ機構 `{A|B|C}` は維持**: Node 42（衣装+背景）と Node 100（ポーズ+構図）が ImpactWildcardProcessor で独立ガチャ
+- **PREFIX/SUFFIX/トリガーワードは自動付与**: Grok は衣装+背景・ポーズ+構図の英語自然文のみ責任
+- **明確な要求は即実行**（「ヤフ3 で 5 枚」→ 確認なしで生成）
+- **曖昧な要求**: variant/系統を ask_clarification で 1 問だけ確認
+- **文脈を引き継ぐ**（「もう 3 枚」→ 直前と同じ variant/衣装で 3 枚）
+- **会話履歴**: 最大 20 ターン保持（bot 再起動または `/chat_reset` でクリア）。「リセット」「忘れて」テキストでもクリア可
+- **モデル**: Grok 4 Fast Reasoning (xAI)。`_grok_client()` + `_GROK_MODEL = 'grok-4-fast-reasoning'`
+- **コスト**: prompt caching なし（xAI 非対応）。1 ターンごとに system + tools + 履歴がフル課金
+- **`on_message` の安全ガード 4 条件**: bot 自身のメッセージ・チャンネル ID 不一致・`/` 始まり（スラッシュコマンド）・空文字 → すべてスキップ
+- **`_chat_history_lock`**: `asyncio.Lock()` で並行投稿時の履歴競合を防止
+- **`_execute_tool`**: ツール名 → 既存ヘルパー（`generate_yahuoku` 等）へのディスパッチャ（生成系は `asyncio.to_thread` 経由）。`_reply_results` は cell-7 で定義されるが runtime 参照のため問題なし
+- **`_prune_history`**: 先頭削除時に孤立 tool_result を `tool_call_id` で追跡して連続削除するガードを実装
+- **Developer Portal 設定必須**: Bot ページ → Privileged Gateway Intents → Message Content Intent を **ON** にしないと `message.content` が空文字になり無反応になる（コード側の `intents.message_content = True` だけでは不十分）
+- **agentic loop 上限 5 周**: 暴走防止のため 5 周で強制打ち切り
 
 **Discord Bridge の設計差異（他ノートとの違い）:**
 - **既存 Z-Image Turbo の `comfyui_bundle.tar.zst` と Drive モデルを再利用**（setup ノートの再実行不要、`PROJECT_DIR` を同じ値にする）
 - `synbai_comfyui.ipynb` と同じ 8188 ポートを使うため**排他起動**（どちらか片方のみ）
-- セル3 が ComfyUI を非ブロッキング起動し、セル6 が `await bot.start()` で Colab をブロック継続（idle 死防止）
-- WF は UI 形式（yahuoku2/3.json）をファイルから読むのではなく API 形式の Python dict を手書きし、wildcard_text だけ runtime に JSON から取得（`_ui_to_api()` 汎用変換は KSampler `control_after_generate` 等の hidden widget 問題があるため採用しない）
+- セル3 が ComfyUI を非ブロッキング起動し、セル7 が `await bot.start()` で Colab をブロック継続（idle 死防止）
+- WF は UI 形式（yahuoku2/3.json）をファイルから読むのではなく API 形式の Python dict を手書きし、wildcard_text は `_make_yahuoku_wf(variant, costume_pool, pose_pool)` で動的生成（`_ui_to_api()` 汎用変換は KSampler `control_after_generate` 等の hidden widget 問題があるため採用しない）
 - LoRA strength は `/lora_set` コマンドで `_lora_overrides` セッション変数を更新し、次回生成に反映（ノート再起動でリセット）
-- `/yahuoku2` `/yahuoku3` の `prompt` 引数は任意（日本語可）。指定時は `claude_refine_yahuoku_scene()` で英訳後、Node 42 wildcard_text の PREFIX（Qwen3 指示文 + 共通被写体記述、yahuoku3 は jp_idol_kira トリガー含む）を保持して `{ガチャ}` 部のみ**完全置換**する。Claude API 失敗時はコマンドをエラー終了（日本語素通し禁止）。Node 100（ポーズ）は常にガチャのまま。
-- `/yahuoku2_add` `/yahuoku3_add` はガチャプール**拡張**コマンド（prompt の完全置換とは別物）。`scenes:"看護師、教師"` で個別指定、`count_add:N` で Claude 自動生成、両方併用可。追加シチュは `DRIVE_BASE/discord_extra_scenes.json` に永続保存し、次の `/yahuoku2`・`/yahuoku3` から自動的に拡張プールでガチャを引く。`yahuoku2.json` / `yahuoku3.json` 本体は一切変更しない。セル4 で `_ORIGINAL_SCENES_2` / `_ORIGINAL_SCENES_3` として静的に読み込み、`_extra_scenes` と合わせて `_make_yahuoku_wf()` の `is None` 分岐で `PREFIX + '{' + '|'.join(original + extras) + '}'` を構築する。
+- **プールはリクエストごとに使い捨て**: `_extra_scenes` / `discord_extra_scenes.json` 関連コードは撤廃済み（旧ファイルが Drive 上に残っていても無視）
+- **yahuoku2 トリガー注入**: `_inject_trigger()` が `<Prompt Start>` マーカーの直後に `DISUKE,` を動的注入（yahuoku2.json を編集しない）。yahuoku3 は PREFIX に `jp_idol_kira,` が既存なため注入をスキップ
 
 **Colab Secrets 一覧（Discord Bridge で必要なもの）:**
 
@@ -370,26 +391,18 @@ project_root/
 | `DISCORD_BOT_TOKEN` | Discord Bot のトークン（Bot ページ → Token） | 必須 |
 | `DISCORD_CHANNEL_ID` | Bot が応答するチャンネルの ID（開発者モードで右クリックコピー） | 必須 |
 | `DISCORD_GUILD_ID` | Bot を招待したサーバーの ID（開発者モードで右クリックコピー） | 必須 |
-| `ANTHROPIC_API_KEY` | Anthropic API キー（`/free` コマンドの Claude 整形用） | `ENABLE_CLAUDE_REFINE=True` 時必須 |
+| `ANTHROPIC_API_KEY` | Anthropic API キー（将来拡張用、現在は未使用） | 任意 |
+| `XAI_API_KEY` | xAI API キー（会話エンジン Grok 用） | 必須 |
 
-**スラッシュコマンド一覧:**
+**スラッシュコマンド一覧（5 個）:**
 
 | コマンド | 引数 | 動作 |
 |---|---|---|
-| `/yahuoku2 count:N [prompt:"..."]` | count=1〜50, prompt=任意（日本語可） | yahuoku2 を N 枚生成。prompt 指定時は Claude が英訳して衣装+背景を**完全置換固定**（Node 100 ポーズガチャは維持） |
-| `/yahuoku3 count:N [prompt:"..."]` | count=1〜50, prompt=任意（日本語可） | yahuoku3 を N 枚生成（jp_idol_kira 顔 LoRA 保持）。prompt 挙動は yahuoku2 と同じ |
-| `/yahuoku2_add [scenes:"..."] [count_add:N]` | scenes=日本語可・カンマ区切り, count_add=1〜20 | yahuoku2 ガチャプールに新シチュを永続追加。`discord_extra_scenes.json` に保存。以降の `/yahuoku2` はデフォルト＋追加分からランダム選択 |
-| `/yahuoku3_add [scenes:"..."] [count_add:N]` | scenes=日本語可・カンマ区切り, count_add=1〜20 | yahuoku3 ガチャプールに新シチュを永続追加。挙動は yahuoku2_add と同じ |
-| `/yahuoku2_list_extras` | — | yahuoku2 の追加シチュ一覧を表示 |
-| `/yahuoku3_list_extras` | — | yahuoku3 の追加シチュ一覧を表示 |
-| `/yahuoku2_clear_extras` | — | yahuoku2 の追加シチュを全削除してデフォルト 26 シチュに戻す |
-| `/yahuoku3_clear_extras` | — | yahuoku3 の追加シチュを全削除してデフォルト 11 シチュに戻す |
-| `/zimage prompt:"..." count:N` | prompt, count=1〜20 | Z-Image フリープロンプト生成（PREFIX 自動付与） |
-| `/free prompt:"..." count:N` | prompt, count=1〜20 | Claude (Haiku) で英文整形 → Z-Image 生成 |
-| `/lora_set lora_node:"..." strength_model:0.7 strength_clip:0.7` | lora_node, 2 強度 | `_lora_overrides` に保存、次回生成に反映 |
+| `/lora_set node_id:"33" strength_model:0.7 strength_clip:0.7` | node_id, 2 強度 | `_lora_overrides` に保存、次回生成に反映 |
 | `/lora_reset` | — | `_lora_overrides` を空にリセット |
 | `/queue` | — | ComfyUI の残キュー数を表示 |
 | `/cancel` | — | キューをクリアして現在の生成を中断 |
+| `/chat_reset` | — | 会話履歴をリセット（チャット入力モードのコンテキストをクリア） |
 
 ### HiDream Discord Bridge ノート (`synbai_discord_bridge_hidream.ipynb`) のセル構造
 
@@ -687,16 +700,25 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Discord Bridge Video] `/flf` コマンドで start/end 画像の 2 枚両方を添付すること**: 1 枚だけ添付してコマンド実行するとエラーになる。Discord の `/flf start:画像1 end:画像2` 形式で両方指定する。
 - **[Discord Bridge Video] `_download_url_sync()` のダウンロード先 `/tmp/` はセッション揮発性**: Colab セッション再起動後は `/tmp/` が消える。再起動後は新しいファイルを添付して再生成すること。
 - **[Discord Bridge Video] Drive API 認証に `google.auth.default()` を使う**: Video Studio Bridge では `auth.authenticate_user()` ではなく `google.auth.default()` で認証する（Colab ランタイム内蔵の Application Default Credentials を利用）。Drive スコープ不足で `_drive_share_link()` が失敗した場合は cell2 でスコープ付きの再認証が必要。
+- **[Discord Bridge 会話モード] `on_message` の 4 ガード（bot 自身・チャンネル ID・`/` 始まり・空文字）を外さない**: 外すとエコー暴走・他チャンネル誤起動・スラッシュコマンド二重実行・空文字 Claude 課金が発生する。
+- **[Discord Bridge 会話モード] NL 会話エンジンのツールに `claude_generate_yahuoku_scenes` / `claude_generate_items` を含めない**: 例示ベースの自動生成は前回ユーザー判断で除外決定済み。チャット経由でも復活させない。
+- **[Discord Bridge 会話モード] `_CHAT_SYSTEM` から「ポーズ・肌感の新規提案禁止」「既存プール中身を参照しない」「ユーザー明示外の語を add 系に流さない」を外さない**: 外すと explicit 拒否問題の再発と Claude によるプール暴走改変が起きる。
+- **[Discord Bridge 会話モード] `_prune_history()` のガード（孤立 tool_result 削除）を外さない**: 孤立した tool_result が履歴先頭に残ると Anthropic API が 400 を返す。
+- **[Discord Bridge 会話モード] agentic loop の上限 5 周を解除しない**: 暴走時の Claude 課金とユーザー待ち時間を抑える。5 周で打ち切って警告する設計。
+- **[Discord Bridge 会話モード] `intents.message_content = True` と Developer Portal の Message Content Intent ON を同時に維持する**: コード側だけでは `message.content` が空文字になり無反応になる（silent fail）。
+- **[Discord Bridge 会話モード] チャット経由の refine は `grok_refine_*` を使う。`chat_turn` / `_execute_tool` から `claude_refine_*` を呼び戻さない。スラッシュコマンドからの refine は Claude のまま温存（`/yahuoku2 prompt:` 等の動作を変えないため）**
+- **[Discord Bridge 会話モード] `_chat_history` の OpenAI 形式（`assistant.tool_calls` / `role:'tool'` / `tool_call_id` ペア）を崩さない。Anthropic 形式の content block 配列に戻すと `chat.completions.create` が 400 を返す**
+- **[Discord Bridge 会話モード] `_prune_history` の「`tool_calls` 付き assistant 削除時に対応する `role:'tool'` を連続削除」ガードを外さない。孤立 tool メッセージが履歴先頭に残ると xAI API が 400 を返す（Anthropic 時代と同じく必須ガード）**
+- **[Discord Bridge 会話モード] `_chat_history` をディスク永続化しない**: Drive に書くと再起動跨ぎで古い文脈が残り混乱する。揮発設計を維持すること。
 - **[Discord Bridge] Discord bot セルで `asyncio.run()` を使わない**: Jupyter/Colab カーネルは既にイベントループを実行中であり `asyncio.run(bot.start(...))` は `RuntimeError` になる。`await bot.start(DISCORD_BOT_TOKEN)` に置き換えること（IPython のトップレベル await を使用）。
 - **[Discord Bridge] `/yahuoku2` `/yahuoku3` の prompt 引数で日本語のまま wildcard_text に投入しない**: 必ず `claude_refine_yahuoku_scene()` で英文化してから Node 42 に投入する。Claude API が失敗した場合はコマンドをエラー終了させ、生成は実行しない（Qwen3 エンコーダで日本語をそのまま処理すると品質が大幅劣化する）。
-- **[Discord Bridge] `/yahuoku2` `/yahuoku3` の Claude 出力で `{` `}` `|` `"` を許可しない**: dynamic prompts 構文を壊しランタイムエラーや意図しないシーン展開を招く。`_make_yahuoku_wf()` 内でサニタイズしていること。
+- **[Discord Bridge] Grok が生成する `costume_pool` / `pose_pool` の各要素に `{` `}` `|` `"` を含めない**: dynamic prompts 構文を壊しランタイムエラーや意図しないシーン展開を招く。`_sanitize_pool_item()` がサニタイズするが、入力段でも避けること。
 - **[Discord Bridge] `_extract_prefix()` の `{` 検出失敗時は黙ってフォールバックしない**: yahuoku2/3.json の Node 42 が破損している兆候なので必ず RuntimeError で停止すること。
 - **[Discord Bridge] `_make_yahuoku_wf()` の Text Concatenate node に `clean_whitespace` を入れる**: WAS Node Suite v2.x 以降で `clean_whitespace` が必須入力になった（旧バージョンで保存した yahuoku2/3.json の `widgets_values` には含まれていない）。cell4 の `'101'` ノードには `'clean_whitespace': 'true'` を明示的に追加すること。ない場合 `/prompt` が 400 `Required input is missing: clean_whitespace` を返す（2026-05-20 実機検証）。
-- **[Discord Bridge] `discord_extra_scenes.json` を手動編集する場合は配列要素に `{` `}` `|` `"` を入れない**: `add_yahuoku_scenes()` / `claude_generate_yahuoku_scenes()` のサニタイズはコマンド経由のみ機能する。手動で直接 JSON を書き換えた場合はサニタイズが効かず、dynamic prompts 構文が壊れてランタイムエラーになる。
-- **[Discord Bridge] `_save_extra_scenes` の atomic write（tmp → os.replace）を外さない**: Drive FUSE の partial write（書き込み途中で Colab が切断された場合）で JSON が破損し、次回起動時に `json.JSONDecodeError` で起動失敗する。tmp ファイルへの書き込み後に `os.replace` で原子的差し替えする設計を維持すること。
-- **[Discord Bridge] `_extra_scenes` を書き換える際は `yahuoku2` / `yahuoku3` 両 key を必ず維持する**: 片方の key が欠落すると `_make_yahuoku_wf()` や `list_yahuoku_extras()` で `KeyError` が発生する。`_load_extra_scenes()` は両 key を保証するが、コード改変時に注意。
-- **[Discord Bridge] `_extract_scenes()` が `{` `}` を検出できない場合は黙ってフォールバックしない**: yahuoku2/3.json の Node 42 wildcard_text の構造が壊れている兆候であり、`RuntimeError` を上げて起動を止めること。空リストにフォールバックすると「シチュなし」で静かに壊れた状態になる。
-- **[Discord Bridge] `discord_extra_scenes.json` が JSON 破損している場合は黙って空に初期化しない**: `json.JSONDecodeError` が発生した時点で起動失敗させる設計（`_load_extra_scenes()` で try/except しない）。壊れた JSON を黙ってリセットすると、ユーザーが追加済みのシチュが消えても気付けない。
+- **[Discord Bridge] PREFIX / SUFFIX / トリガーワードを Grok 出力に重複させない**: `costume_pool` の各要素に「young Japanese woman」「DISUKE」「jp_idol_kira」「oily sheen」等を書かない。PREFIX/SUFFIX は `_make_yahuoku_wf()` が自動付与するため重複すると画質が劣化する。
+- **[Discord Bridge] ガチャ構文 `{A|B|C}` は必ず維持する**: `_make_yahuoku_wf()` は常に Node 42 wildcard_text = `<PREFIX>{衣装1|衣装2|...}`、Node 100 wildcard_text = `{ポーズ1|ポーズ2|...} <SUFFIX>` の形で投入する。中括弧結合を省略したり単一文字列で直接置換したりしない。
+- **[Discord Bridge] yahuoku2.json / yahuoku3.json の wildcard_text 中身を直接書き戻さない**: 事前プールは撤廃済み。プール内容は毎回チャット経由で Grok が生成する。JSON を手で編集してワイルドカード内容を復活させても `_extract_prefix()` / `_extract_suffix()` が PREFIX/SUFFIX のみを読むため無視されるが、フォーマットを壊して起動失敗する可能性がある。
+- **[Discord Bridge] `_extra_scenes` / `discord_extra_scenes.json` 関連コードを復活させない**: pool 拡張概念は撤廃済み。`_load_extra_scenes()` / `_save_extra_scenes()` / `add_yahuoku_scenes()` / `add_pool_items()` 等のシンボルはすべて削除済み。再追加する場合は pool-less 設計との整合性を慎重に検討すること。
 - **コード・設定・ワークフローを変更したら必ず CLAUDE.md を同時更新する**: 「実装する際は CLAUDE.md も同時に更新する」はすべての変更に適用される。セル構造・ノード構成・CUSTOM_NODES・既知の制約・してはいけないことなど、変更内容に応じた節を追記・修正する。
 - **変更・修正・追加するたびに全体のエラー/バグを検査し予想される現象を考えてから実施する**: 単発の変更でも (1) 影響範囲の洗い出し、(2) edge case（特殊文字・アポストロフィ・改行・空文字列・Unicode 等）の予想、(3) 既存セル/スクリプトとの相互作用、(4) Colab 実行時の挙動、(5) 同期対象ファイル間の整合性、を必ず確認する。例: `YAHUOKU2_WORKFLOW` を更新する際は「wildcard_text に Python 文字列を壊す文字が含まれていないか」「yahuoku2.json と setup.ipynb 埋め込みの両方で同じ JSON か」「セル4 の他のセクションを破壊していないか」を毎回チェックする。対症療法的な部分修正で先に進めず、根本原因を追って恒久対策を入れる。
 
