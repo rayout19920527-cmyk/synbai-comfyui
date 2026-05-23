@@ -347,17 +347,17 @@ project_root/
 | # | 種類 | 役割 |
 |---|---|---|
 | 0 | Markdown | タイトル・**既存ノートとの排他注意**・Discord Bot セットアップ手順（Bot 作成 / Token 取得 / Colab Secrets 登録）・コマンドリファレンス |
-| 1 | Code | **設定**: `DRIVE_KIND` / `PROJECT_DIR="SYNBAI_ComfyUI"`（Z-Image Turbo と共有）/ `COMFY_PORT=8188` / `ENABLE_TUNNEL=False` / `ENABLE_CLAUDE_REFINE=True` / Colab Secrets 読み込み（`DISCORD_BOT_TOKEN` / `DISCORD_CHANNEL_ID` / `DISCORD_GUILD_ID` / `ANTHROPIC_API_KEY`） |
+| 1 | Code | **設定**: `DRIVE_KIND` / `PROJECT_DIR="SYNBAI_ComfyUI"`（Z-Image Turbo と共有）/ `COMFY_PORT=8188` / `ENABLE_TUNNEL=False` / `ENABLE_CLAUDE_REFINE=True` / Colab Secrets 読み込み（`DISCORD_BOT_TOKEN` / `DISCORD_CHANNEL_IDS`（カンマ区切り複数可） / `DISCORD_GUILD_ID` / `ANTHROPIC_API_KEY`） |
 | 2 | Code | GPU 確認 + Drive マウント + **bundle 存在チェック**（`comfyui_bundle.tar.zst` を再利用、未発見なら setup ノート実行案内）+ bundle 展開 + **uv pip install**（ComfyUI 依存 + `discord.py` + `anthropic` + `google-api-python-client`）+ モデル copy（parallel 2）+ Drive API 認証 |
 | 3 | Code | ComfyUI **非ブロッキング** Popen 起動（`comfy_proc` を globals に保持、`.wait()` しない）+ `_wait_port` 待機 + オプションで cloudflared（`ENABLE_TUNNEL=True` 時） |
 | 4 | Code | **WF テンプレート**: `_load_wildcard_texts(variant)` で yahuoku2/3.json の Node 42/100 を runtime 読み込み + `_extract_prefix` / `_extract_suffix` / `_inject_trigger` / `_sanitize_pool_item` + `_make_yahuoku_wf(variant, costume_pool, pose_pool)` で API 形式 dict を構築（ガチャ構文 `{A\|B}` 維持・プールは毎回 Grok 生成） |
-| 5 | Code | **ヘルパー定義**: `_submit_workflow` / `_wait_for_completion_images` / `generate_yahuoku(variant, count, costume_pool, pose_pool)` / `_drive_share_link` + `_lora_overrides = {}` セッション変数。**Grok 会話エンジン**: `_NL_TOOLS`（6 ツール）/ `_CHAT_SYSTEM` / `_prune_history()` / `_execute_tool()` / `chat_turn()` / `_chat_history` / `_chat_history_lock` / `_RESET_WORDS` |
+| 5 | Code | **ヘルパー定義**: `_submit_workflow` / `_wait_for_completion_images` / `generate_yahuoku(variant, count, costume_pool, pose_pool, channel_id)` / `_drive_share_link` + `_lora_overrides_by_channel` チャンネル別 dict（`_get_lora_overrides(channel_id)` で取得）。**Grok 会話エンジン**: `_NL_TOOLS`（6 ツール）/ `_CHAT_SYSTEM` / `_prune_history(history)` / `_execute_tool(channel_id)` / `chat_turn(channel_id)` / `_chat_history_by_channel` チャンネル別 dict（`_get_history(channel_id)` / `_get_history_lock(channel_id)` で取得）/ `_RESET_WORDS` |
 | 6 | Code | **診断セル**（オプション実行）: ComfyUI プロセス確認・ポート疎通・ログ末尾・WF 疎通テスト |
 | 7 | Code | **Discord bot ブロック実行**: スラッシュコマンド **5** 個登録（`/lora_set` `/lora_reset` `/queue` `/cancel` `/chat_reset`）+ **`on_message` イベントハンドラ**（全テキストメッセージを `chat_turn` へ）+ `await bot.start(DISCORD_BOT_TOKEN)`（Colab idle 切断防止）+ `KeyboardInterrupt` クリーンアップ |
 
 **会話型ディスカッション相棒モード（チャット入力・メイン操作）:**
 
-`DISCORD_CHANNEL_ID` にテキストを投稿するだけで Grok が意図を解釈して画像を生成する。スラッシュコマンド（5 個）との併用可。
+`DISCORD_CHANNEL_IDS` に登録されたチャンネルにテキストを投稿するだけで Grok が意図を解釈して画像を生成する。スラッシュコマンド（5 個）との併用可。**複数チャンネルは会話履歴・LoRA 設定が独立**（チャンネル別 dict で管理）。
 
 - **Grok が毎回 `costume_pool` と `pose_pool` を新規生成**: プールは使い捨て、Drive 永続化なし
 - **ガチャ機構 `{A|B|C}` は維持**: Node 42（衣装+背景）と Node 100（ポーズ+構図）が ImpactWildcardProcessor で独立ガチャ
@@ -371,7 +371,7 @@ project_root/
 - **モデル**: Grok 4 (xAI フラッグシップ)。`_grok_client()` + `_GROK_MODEL = 'grok-4'`、`temperature=1.0`、`_CHAT_SYSTEM` に explicit/NSFW 許可文言入り（2026-05-23 切替）
 - **コスト**: prompt caching なし（xAI 非対応）。1 ターンごとに system + tools + 履歴がフル課金
 - **`on_message` の安全ガード 4 条件**: bot 自身のメッセージ・チャンネル ID 不一致・`/` 始まり（スラッシュコマンド）・空文字 → すべてスキップ
-- **`_chat_history_lock`**: `asyncio.Lock()` で並行投稿時の履歴競合を防止
+- **`_chat_history_locks`**: チャンネル別 `asyncio.Lock()` dict（`_get_history_lock(channel_id)` で取得）。並行投稿時の履歴競合を防止（チャンネル間は並列実行可）
 - **`_execute_tool`**: ツール名 → 既存ヘルパー（`generate_yahuoku` 等）へのディスパッチャ（生成系は `asyncio.to_thread` 経由）。`_reply_results` は cell-7 で定義されるが runtime 参照のため問題なし
 - **`_prune_history`**: 先頭削除時に孤立 tool_result を `tool_call_id` で追跡して連続削除するガードを実装
 - **Developer Portal 設定必須**: Bot ページ → Privileged Gateway Intents → Message Content Intent を **ON** にしないと `message.content` が空文字になり無反応になる（コード側の `intents.message_content = True` だけでは不十分）
@@ -382,7 +382,7 @@ project_root/
 - `synbai_comfyui.ipynb` と同じ 8188 ポートを使うため**排他起動**（どちらか片方のみ）
 - セル3 が ComfyUI を非ブロッキング起動し、セル7 が `await bot.start()` で Colab をブロック継続（idle 死防止）
 - WF は UI 形式（yahuoku2/3.json）をファイルから読むのではなく API 形式の Python dict を手書きし、wildcard_text は `_make_yahuoku_wf(variant, costume_pool, pose_pool)` で動的生成（`_ui_to_api()` 汎用変換は KSampler `control_after_generate` 等の hidden widget 問題があるため採用しない）
-- LoRA strength は `/lora_set` コマンドで `_lora_overrides` セッション変数を更新し、次回生成に反映（ノート再起動でリセット）
+- LoRA strength は `/lora_set` コマンドで `_lora_overrides_by_channel[channel_id]` を更新し、次回生成に反映（ノート再起動でリセット）。チャンネルごとに独立
 - **プールはリクエストごとに使い捨て**: `_extra_scenes` / `discord_extra_scenes.json` 関連コードは撤廃済み（旧ファイルが Drive 上に残っていても無視）
 - **yahuoku2 トリガー注入**: `_inject_trigger()` が `<Prompt Start>` マーカーの直後に `DISUKE,` を動的注入（yahuoku2.json を編集しない）。yahuoku3 は PREFIX に `jp_idol_kira,` が既存なため注入をスキップ
 
@@ -391,7 +391,7 @@ project_root/
 | Secret 名 | 内容 | 必須 |
 |---|---|---|
 | `DISCORD_BOT_TOKEN` | Discord Bot のトークン（Bot ページ → Token） | 必須 |
-| `DISCORD_CHANNEL_ID` | Bot が応答するチャンネルの ID（開発者モードで右クリックコピー） | 必須 |
+| `DISCORD_CHANNEL_IDS` | Bot が応答するチャンネルの ID（開発者モードで右クリックコピー）。**カンマ区切りで複数指定可**（例: `123456789,987654321`）。1 チャンネルのみなら値を 1 つ | 必須 |
 | `DISCORD_GUILD_ID` | Bot を招待したサーバーの ID（開発者モードで右クリックコピー） | 必須 |
 | `ANTHROPIC_API_KEY` | Anthropic API キー（将来拡張用、現在は未使用） | 任意 |
 | `XAI_API_KEY` | xAI API キー（会話エンジン Grok 用） | 必須 |
@@ -634,7 +634,7 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Video Studio] cell3 が `Database upgraded → Stopped server` で即終了する**: ComfyUI が DB マイグレーション直後に silent crash している状態。cell3 が自動で `[diag]` ブロック（ログ末尾 150 行 + 復旧ガイド）を出力するのでエラー内容を確認する。`ImportError` / `ModuleNotFoundError` → setup 再実行。それ以外のエラーなしで `Stopped server` だけ → `COMFYUI_COMMIT` を HEAD → 特定ハッシュにピン止め（Colab で `!git -C /content/synbai_video_studio/ComfyUI rev-parse HEAD` で現在値を確認）。全ログは `!cat /content/comfyui_video_studio.log`。
 - **[Discord Bridge] Jupyter/Colab カーネルは既にイベントループを持つため `asyncio.run()` は `RuntimeError` になる**: Jupyter カーネルは起動時から asyncio イベントループを実行中であり、`asyncio.run()` を呼ぶと `RuntimeError: asyncio.run() cannot be called from a running event loop` が発生する。Bot 起動はすべて `await bot.start(DISCORD_BOT_TOKEN)` を直接セルに書く（IPython は Python 3.7+ のトップレベル `await` に対応、既存ループを再利用してブロックする）。2026-05-19 Colab 実機検証済み。
 - **[Discord Bridge] Colab セッション切れ（12〜24h）で Discord bot ごと停止する**: 割り切り仕様。再起動はノート全セル実行。常駐用途は RunPod 等の常時起動環境への移行を将来検討する。
-- **[Discord Bridge] Discord bot が応答しない場合の切り分け**: (1) Colab セッションが切れていないか確認 → (2) セル6 が実行中かチェック → (3) `DISCORD_CHANNEL_ID` が正しいか確認 → (4) Bot 招待権限（applications.commands スコープ）が付いているか確認 → (5) `/queue` で ComfyUI の疎通確認。
+- **[Discord Bridge] Discord bot が応答しない場合の切り分け**: (1) Colab セッションが切れていないか確認 → (2) セル6 が実行中かチェック → (3) `DISCORD_CHANNEL_IDS` に該当チャンネル ID が含まれているか確認 → (4) Bot 招待権限（applications.commands スコープ）が付いているか確認 → (5) `/queue` で ComfyUI の疎通確認。
 - **[Discord Bridge] `/free` コマンドで Anthropic API レート制限エラーが出る**: `claude_refine_prompt()` はエラー時にユーザー入力プロンプトをそのままフォールバックとして返すため、画像生成自体は継続する。レート制限が頻発する場合は `ENABLE_CLAUDE_REFINE=False` に設定する。
 - **[Discord Bridge] Discord ファイルアップロード上限 (24MB) を超える画像は Drive 共有リンクで返す**: `_drive_share_link()` が `google-api-python-client` の Drive API v3 経由でリンクを生成する。Drive API の認証は cell2 の `auth.authenticate_user()` で完了している必要がある。
 - **[Discord Bridge] `_lora_overrides` はノート再起動でリセットされる**: `/lora_set` で変更した LoRA strength は `_lora_overrides` セッション変数に保持されるため、セル5 を再実行するかノートを再起動するとデフォルト値に戻る。
@@ -694,7 +694,10 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Discord Bridge] `synbai_discord_bridge.ipynb` / `synbai_discord_bridge_hidream.ipynb` / `synbai_discord_bridge_video.ipynb` と他の usage ノートを同時に起動しない**: 8188 ポートが競合して両方クラッシュする。Z-Image / HiDream / Video Studio / Discord Bridge (Z) / Discord Bridge (HD) / Discord Bridge (Video) のうち常に 1 本のみ起動する。
 - **[Discord Bridge] 既存ノート（`synbai_comfyui.ipynb` 等）に Discord 連携を統合しない**: ユーザー指定により Discord 機能は `synbai_discord_bridge.ipynb` に完全分離。既存ノートへのコード追加は禁止。
 - **[Discord Bridge] Discord Bot トークンをノートブックにハードコードしない**: Colab Secrets（`userdata.get('DISCORD_BOT_TOKEN')`）のみで管理する。
-- **[Discord Bridge] `_channel_ok(itx)` チェックを外さない**: `DISCORD_CHANNEL_ID` 以外のチャンネルからのコマンドを弾く安全機構。外すとサーバー全体からコマンドを受け付けてしまう。
+- **[Discord Bridge] `_ch_ok(itx)` チェックを外さない**: `DISCORD_CHANNEL_IDS` に含まれないチャンネルからのコマンドを弾く安全機構。外すとサーバー全体からコマンドを受け付けてしまう。
+- **[Discord Bridge] `_lora_overrides_by_channel` / `_chat_history_by_channel` を単一グローバル dict に戻さない**: 複数チャンネルで LoRA 設定と会話文脈が混線する。チャンネル別 dict + `_get_lora_overrides(channel_id)` / `_get_history(channel_id)` ヘルパー経由の設計を維持すること。
+- **[Discord Bridge] `_ch_ok` の `in DISCORD_CHANNEL_IDS` を `== DISCORD_CHANNEL_ID` に戻さない**: 単一チャンネルしか受けられなくなる（複数チャンネル設計の破壊）。
+- **[Discord Bridge] 複数チャンネル運用は同一 `DISCORD_GUILD_ID` 内を前提とする**: 複数サーバー対応が必要な場合は `DISCORD_GUILD_IDS` のセット化が別途必要（現状未対応）。
 - **[Discord Bridge] `tree.sync()` をグローバル sync に変更しない**: `guild=_GUILD` 指定のギルド限定 sync が即時反映（数秒）。グローバル sync は最大 1 時間の反映遅延が生じる。
 - **[Discord Bridge] `_ui_to_api()` 汎用変換で yahuoku WF を生成しない**: KSampler の `control_after_generate` 等の hidden widget を `inputs` 配列に含めない ComfyUI の仕様上、自動変換は破綻する。`_make_yahuoku_wf()` の手書き API dict + wildcard_text の runtime 読み込み方式を維持すること。
 - **[Discord Bridge] `PROJECT_DIR` を Z-Image Turbo と異なる値にしない（デフォルト構成）**: `SYNBAI_ComfyUI` を共有することで `comfyui_bundle.tar.zst` とモデルを再利用できる。完全分離したい場合のみ別名にする（その場合 setup ノートの再実行が必要になる）。
