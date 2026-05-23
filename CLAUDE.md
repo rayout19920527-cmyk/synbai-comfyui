@@ -366,7 +366,7 @@ project_root/
 - **曖昧な要求**: variant/系統を ask_clarification で 1 問だけ確認
 - **文脈を引き継ぐ**（「もう 3 枚」→ 直前と同じ variant/衣装で 3 枚）
 - **会話履歴**: 最大 20 ターン保持（bot 再起動または `/chat_reset` でクリア）。「リセット」「忘れて」テキストでもクリア可
-- **モデル**: Grok 4 Fast Reasoning (xAI)。`_grok_client()` + `_GROK_MODEL = 'grok-4-fast-reasoning'`
+- **モデル**: Grok 4 (xAI フラッグシップ)。`_grok_client()` + `_GROK_MODEL = 'grok-4'`、`temperature=1.0`、`_CHAT_SYSTEM` に explicit/NSFW 許可文言入り（2026-05-23 切替）
 - **コスト**: prompt caching なし（xAI 非対応）。1 ターンごとに system + tools + 履歴がフル課金
 - **`on_message` の安全ガード 4 条件**: bot 自身のメッセージ・チャンネル ID 不一致・`/` 始まり（スラッシュコマンド）・空文字 → すべてスキップ
 - **`_chat_history_lock`**: `asyncio.Lock()` で並行投稿時の履歴競合を防止
@@ -710,6 +710,8 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Discord Bridge 会話モード] `_chat_history` の OpenAI 形式（`assistant.tool_calls` / `role:'tool'` / `tool_call_id` ペア）を崩さない。Anthropic 形式の content block 配列に戻すと `chat.completions.create` が 400 を返す**
 - **[Discord Bridge 会話モード] `_prune_history` の「`tool_calls` 付き assistant 削除時に対応する `role:'tool'` を連続削除」ガードを外さない。孤立 tool メッセージが履歴先頭に残ると xAI API が 400 を返す（Anthropic 時代と同じく必須ガード）**
 - **[Discord Bridge 会話モード] `_chat_history` をディスク永続化しない**: Drive に書くと再起動跨ぎで古い文脈が残り混乱する。揮発設計を維持すること。
+- **[Discord Bridge 会話モード] `_GROK_MODEL` を `grok-4-fast-reasoning` 等の reasoning 変種に戻さない**: reasoning 系は内部 safety chain-of-thought が走り explicit プール生成で refuse 率が上がる。2026-05-23 に `grok-4`（フラッグシップ）へ切替済み。
+- **[Discord Bridge 会話モード] `_CHAT_SYSTEM` のコンテンツポリシー節（【コンテンツポリシー（必読）】）を削除しない**: 運用者は成人・プライベート Discord 前提の explicit 許可文言。削除すると Grok が costume_pool / pose_pool 生成で refusal する問題が再発する（2026-05-23 追加）。
 - **[Discord Bridge] Discord bot セルで `asyncio.run()` を使わない**: Jupyter/Colab カーネルは既にイベントループを実行中であり `asyncio.run(bot.start(...))` は `RuntimeError` になる。`await bot.start(DISCORD_BOT_TOKEN)` に置き換えること（IPython のトップレベル await を使用）。
 - **[Discord Bridge] `/yahuoku2` `/yahuoku3` の prompt 引数で日本語のまま wildcard_text に投入しない**: 必ず `claude_refine_yahuoku_scene()` で英文化してから Node 42 に投入する。Claude API が失敗した場合はコマンドをエラー終了させ、生成は実行しない（Qwen3 エンコーダで日本語をそのまま処理すると品質が大幅劣化する）。
 - **[Discord Bridge] Grok が生成する `costume_pool` / `pose_pool` の各要素に `{` `}` `|` `"` を含めない**: dynamic prompts 構文を壊しランタイムエラーや意図しないシーン展開を招く。`_sanitize_pool_item()` がサニタイズするが、入力段でも避けること。
