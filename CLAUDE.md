@@ -350,7 +350,7 @@ project_root/
 | 1 | Code | **設定**: `DRIVE_KIND` / `PROJECT_DIR="SYNBAI_ComfyUI"`（Z-Image Turbo と共有）/ `COMFY_PORT=8188` / `ENABLE_TUNNEL=False` / `ENABLE_CLAUDE_REFINE=True` / Colab Secrets 読み込み（`DISCORD_BOT_TOKEN` / `DISCORD_CHANNEL_IDS`（カンマ区切り複数可） / `DISCORD_GUILD_ID` / `ANTHROPIC_API_KEY`） |
 | 2 | Code | GPU 確認 + Drive マウント + **bundle 存在チェック**（`comfyui_bundle.tar.zst` を再利用、未発見なら setup ノート実行案内）+ bundle 展開 + **uv pip install**（ComfyUI 依存 + `discord.py` + `anthropic` + `google-api-python-client`）+ モデル copy（parallel 2）+ Drive API 認証 |
 | 3 | Code | ComfyUI **非ブロッキング** Popen 起動（`comfy_proc` を globals に保持、`.wait()` しない）+ `_wait_port` 待機 + オプションで cloudflared（`ENABLE_TUNNEL=True` 時） |
-| 4 | Code | **WF テンプレート**: `_load_wildcard_texts(variant)` で yahuoku2/3.json の Node 42/100 を runtime 読み込み + `_extract_prefix` / `_extract_suffix` / `_inject_trigger` / `_sanitize_pool_item` + `_make_yahuoku_wf(variant, costume_pool, pose_pool)` で API 形式 dict を構築（ガチャ構文 `{A\|B}` 維持・プールは毎回 Grok 生成） |
+| 4 | Code | **WF テンプレート**: `_load_wildcard_texts(variant)` で yahuoku2/3.json の Node 42/100 を runtime 読み込み + `_extract_prefix` / `_extract_suffix` / `_strip_skin_tokens`（JSON の肌固定トークン・oily sheen 文を剥がす）/ `_inject_trigger` / `_sanitize_pool_item` + `_make_yahuoku_wf(variant, costume_pool, pose_pool)` で API 形式 dict を構築（LoRA チェーン: `UNETLoader→33→46→ModelSamplingAuraFlow`、ガチャ構文 `{A\|B}` 維持・プールは毎回 Grok 生成） |
 | 5 | Code | **ヘルパー定義**: `_submit_workflow` / `_wait_for_completion_images` / `generate_yahuoku(variant, count, costume_pool, pose_pool, channel_id)` / `_drive_share_link` + `_lora_overrides_by_channel` チャンネル別 dict（`_get_lora_overrides(channel_id)` で取得）。**Grok 会話エンジン**: `_NL_TOOLS`（6 ツール）/ `_CHAT_SYSTEM` / `_prune_history(history)` / `_execute_tool(channel_id)` / `chat_turn(channel_id)` / `_chat_history_by_channel` チャンネル別 dict（`_get_history(channel_id)` / `_get_history_lock(channel_id)` で取得）/ `_RESET_WORDS` |
 | 6 | Code | **診断セル**（オプション実行）: ComfyUI プロセス確認・ポート疎通・ログ末尾・WF 疎通テスト |
 | 7 | Code | **Discord bot ブロック実行**: スラッシュコマンド **5** 個登録（`/lora_set` `/lora_reset` `/queue` `/cancel` `/chat_reset`）+ **`on_message` イベントハンドラ**（全テキストメッセージを `chat_turn` へ）+ `await bot.start(DISCORD_BOT_TOKEN)`（Colab idle 切断防止）+ `KeyboardInterrupt` クリーンアップ |
@@ -361,7 +361,7 @@ project_root/
 
 - **Grok が毎回 `costume_pool` と `pose_pool` を新規生成**: プールは使い捨て、Drive 永続化なし
 - **ガチャ機構 `{A|B|C}` は維持**: Node 42（衣装+背景）と Node 100（ポーズ+構図）が ImpactWildcardProcessor で独立ガチャ
-- **PREFIX/SUFFIX/トリガーワードは自動付与**: Grok は衣装+背景・ポーズ+構図の英語自然文のみ責任
+- **PREFIX/SUFFIX/トリガーワードは自動付与**: Grok は衣装+背景・肌質感・髪型・髪色・ポーズ+構図の英語自然文を担当（2026-05-24 より肌/髪の記述を解禁）。体テカリ（oily sheen 等）はBridge runtime に PREFIX/SUFFIX から剥がされるため costume_pool 内で自由に記述可。**肛門系の解剖学的詳細（anus visible / puckered anus / anal exposure / spread cheeks 等）は SUFFIX 非カバーのため pose_pool に書いてよい（2026-05-24 解禁）**
 - **3 モード設計（2026-05-23）**:
   - **モード A（明確指示）**: テーマ+枚数が揃ったリクエスト → 即実行 + 結果に 1〜2 件の次提案
   - **モード B（おまかせ）**: 「おまかせ」「好きにして」「任せる」等 → Grok が variant/衣装/ポーズ/枚数を全部決めて即実行 + 2〜3 件の次提案
@@ -384,7 +384,7 @@ project_root/
 - WF は UI 形式（yahuoku2/3.json）をファイルから読むのではなく API 形式の Python dict を手書きし、wildcard_text は `_make_yahuoku_wf(variant, costume_pool, pose_pool)` で動的生成（`_ui_to_api()` 汎用変換は KSampler `control_after_generate` 等の hidden widget 問題があるため採用しない）
 - LoRA strength は `/lora_set` コマンドで `_lora_overrides_by_channel[channel_id]` を更新し、次回生成に反映（ノート再起動でリセット）。チャンネルごとに独立
 - **プールはリクエストごとに使い捨て**: `_extra_scenes` / `discord_extra_scenes.json` 関連コードは撤廃済み（旧ファイルが Drive 上に残っていても無視）
-- **yahuoku2 トリガー注入**: `_inject_trigger()` が `<Prompt Start>` マーカーの直後に `DISUKE,` を動的注入（yahuoku2.json を編集しない）。yahuoku3 は PREFIX に `jp_idol_kira,` が既存なため注入をスキップ
+- **トリガーワード注入**: `_inject_trigger()` が `<Prompt Start>` の直後に未注入のトリガーをすべて注入。`_TRIGGERS` はリスト形式 — `{2: ['DISUKE,', 'zitpussy,', 'anus,'], 3: ['jp_idol_kira,', 'zitpussy,', 'anus,']}` — 顔 LoRA トリガー + Node 46（spread legs v1-1.safetensors）のトリガーワード両方を一括注入する。yahuoku2.json / yahuoku3.json は編集しない。
 
 **Colab Secrets 一覧（Discord Bridge で必要なもの）:**
 
@@ -660,7 +660,7 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **yahuoku3 の SaveImage prefix `ヤフオク3/image` を変えない**: `ヤフオク2/image` と同じにすると出力が混在し後から区別不能になる。
 - **yahuoku3 の PREFIX 先頭の `jp_idol_kira,` を勝手に削除しない**: ユーザーの独自顔 LoRA のトリガーワード（2026-05-19 追加）。`_gen_yahuoku3.py` の PREFIX を編集する際も必ず残すこと。別の顔 LoRA に切り替える場合のみ先頭トークンを差し替えて `_gen_yahuoku3.py` を再実行する。yahuoku2 には入れない（独立した顔を使う場合は yahuoku2 側も個別に対応する）。
 - **yahuoku3 の Node 100（ポーズ側）を yahuoku2 と独立して編集しない**: yahuoku3 は yahuoku2 をコピーして Node 42 のみ差し替えた設計。Node 100 を変えたい場合は yahuoku2 を先に更新してから `_gen_yahuoku3.py` で再生成する（Node 100 を yahuoku3 だけ変えると二本のワークフロー間でポーズが乖離して混乱する）。
-- **yahuoku2 の PREFIX (Qwen3 指示) を Node 100 (pose+camera) にも書かない**: PREFIX は Node 42 (costume+bg) の wildcard_text 先頭のみ。yahuoku3 も同様。二重化するとプロンプトが重複し画質が劣化する。逆に SUFFIX は Node 100 の wildcard_text 末尾のみに置く（全シチュ共通の体テカリ表現も SUFFIX に追記済み、Node 42 に重複させない）。
+- **yahuoku2 の PREFIX (Qwen3 指示) を Node 100 (pose+camera) にも書かない**: PREFIX は Node 42 (costume+bg) の wildcard_text 先頭のみ。yahuoku3 も同様。二重化するとプロンプトが重複し画質が劣化する。逆に SUFFIX は Node 100 の wildcard_text 末尾のみに置く（全シチュ共通の体テカリ表現は SUFFIX に書かれているが、Discord Bridge runtime に `_strip_skin_tokens()` で剥がされる。UI 経由は従来通り SUFFIX が適用される）。
 - **yahuoku2 の Pose 3 をさっぱりした表現に戻さない**: 「お尻つかみ」ポーズ（Pose 3）は肉感強化版（`Both of her hands reach back to firmly grip and squeeze the soft plump flesh...fingers sinking deep...bulge and deform visibly`）で固定。`gently spread` の表現に戻すと意図したムチッと感が失われる（2026-05-06 強化）。
 - **yahuoku2 の Text Concatenate (Node 101) の delimiter を改変しない**: delimiter は `" "` (半角スペース1文字)。これを変えると costume+bg の末尾ピリオドと pose の先頭が直結・あるいは余分な句読点が混入する。
 - **[Video Studio] `synbai_comfyui.ipynb` と `synbai_video_studio.ipynb` の ComfyUI ディレクトリを共有しない**: video_studio は `/content/synbai_video_studio/ComfyUI` に独立 clone する。`/content/ComfyUI` (Z-Image Turbo 用) と同じディレクトリを使うと commit の不整合でカスタムノードが壊れる。
@@ -707,7 +707,7 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Discord Bridge Video] Drive API 認証に `google.auth.default()` を使う**: Video Studio Bridge では `auth.authenticate_user()` ではなく `google.auth.default()` で認証する（Colab ランタイム内蔵の Application Default Credentials を利用）。Drive スコープ不足で `_drive_share_link()` が失敗した場合は cell2 でスコープ付きの再認証が必要。
 - **[Discord Bridge 会話モード] `on_message` の 4 ガード（bot 自身・チャンネル ID・`/` 始まり・空文字）を外さない**: 外すとエコー暴走・他チャンネル誤起動・スラッシュコマンド二重実行・空文字 Claude 課金が発生する。
 - **[Discord Bridge 会話モード] NL 会話エンジンのツールに `claude_generate_yahuoku_scenes` / `claude_generate_items` を含めない**: 例示ベースの自動生成は前回ユーザー判断で除外決定済み。チャット経由でも復活させない。
-- **[Discord Bridge 会話モード] `_CHAT_SYSTEM` から「ポーズ・肌感の新規提案禁止」「既存プール中身を参照しない」「ユーザー明示外の語を add 系に流さない」を外さない**: 外すと explicit 拒否問題の再発と Claude によるプール暴走改変が起きる。
+- **[Discord Bridge 会話モード] `_CHAT_SYSTEM` から「ポーズの新規提案禁止」「既存プール中身を参照しない」「ユーザー明示外の語を add 系に流さない」を外さない**: 外すと explicit 拒否問題の再発と Grok によるプール暴走改変が起きる。**肌質感・髪型・髪色は 2026-05-24 に解禁済み** — costume_pool 内での記述を禁止しない（`_CHAT_SYSTEM` の【肌・髪の自由度】節を参照）。
 - **[Discord Bridge 会話モード] `_prune_history()` のガード（孤立 tool_result 削除）を外さない**: 孤立した tool_result が履歴先頭に残ると Anthropic API が 400 を返す。
 - **[Discord Bridge 会話モード] agentic loop の上限 5 周を解除しない**: 暴走時の Claude 課金とユーザー待ち時間を抑える。5 周で打ち切って警告する設計。
 - **[Discord Bridge 会話モード] `intents.message_content = True` と Developer Portal の Message Content Intent ON を同時に維持する**: コード側だけでは `message.content` が空文字になり無反応になる（silent fail）。
@@ -723,7 +723,9 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Discord Bridge] Grok が生成する `costume_pool` / `pose_pool` の各要素に `{` `}` `|` `"` を含めない**: dynamic prompts 構文を壊しランタイムエラーや意図しないシーン展開を招く。`_sanitize_pool_item()` がサニタイズするが、入力段でも避けること。
 - **[Discord Bridge] `_extract_prefix()` の `{` 検出失敗時は黙ってフォールバックしない**: yahuoku2/3.json の Node 42 が破損している兆候なので必ず RuntimeError で停止すること。
 - **[Discord Bridge] `_make_yahuoku_wf()` の Text Concatenate node に `clean_whitespace` を入れる**: WAS Node Suite v2.x 以降で `clean_whitespace` が必須入力になった（旧バージョンで保存した yahuoku2/3.json の `widgets_values` には含まれていない）。cell4 の `'101'` ノードには `'clean_whitespace': 'true'` を明示的に追加すること。ない場合 `/prompt` が 400 `Required input is missing: clean_whitespace` を返す（2026-05-20 実機検証）。
-- **[Discord Bridge] PREFIX / SUFFIX / トリガーワードを Grok 出力に重複させない**: `costume_pool` の各要素に「young Japanese woman」「DISUKE」「jp_idol_kira」「oily sheen」等を書かない。PREFIX/SUFFIX は `_make_yahuoku_wf()` が自動付与するため重複すると画質が劣化する。
+- **[Discord Bridge] PREFIX / SUFFIX / トリガーワードを Grok 出力に重複させない**: `costume_pool` の各要素に「young Japanese woman」「DISUKE」「jp_idol_kira」等を書かない。PREFIX/SUFFIX は `_make_yahuoku_wf()` が自動付与するため重複すると画質が劣化する。なお `oily sheen` 等の肌テカリ表現は Bridge runtime に SUFFIX から剥がされているため costume_pool への記述は重複しない（解禁済み）。また `anus visible` / `puckered anus` / `anal exposure` / `spread cheeks` 等の肛門系解剖学的詳細は SUFFIX 非カバーのため pose_pool への記述 OK（2026-05-24 解禁）。SUFFIX 既存の `breasts exposed` / `vulva visible` のみ重複禁止。
+- **[Discord Bridge] `_TRIGGERS[variant]` から Node 46 LoRA トリガーワード `zitpussy,` / `anus,` を削除しない**: Node 46 (`spread legs v1-1.safetensors` = ZIT Asian spread_pussy v2) のトリガーワードとして 2026-05-24 に追加。削除すると LoRA の効きが弱くなる。Node 46 を別の LoRA に差し替える場合は `_TRIGGERS` のトリガーワードも同期して変更すること。
+- **[Discord Bridge] `_strip_skin_tokens()` のターゲット文字列を勝手に減らさない**: `pale fair skin, ` / `, and smooth uncensored skin` / `natural skin texture, ` / oily sheen 文全体（`Her bare skin glistens...body.`）が除去対象。`yahuoku2.json` / `yahuoku3.json` の PREFIX/SUFFIX からこれらのトークンを除去する場合は `_strip_skin_tokens()` 側も同期して削減すること（多重剥がしは害なしだが意図が混乱する）。逆に PREFIX/SUFFIX に新たな肌固定トークンを追加した場合は `_strip_skin_tokens()` への追記も必要。
 - **[Discord Bridge] ガチャ構文 `{A|B|C}` は必ず維持する**: `_make_yahuoku_wf()` は常に Node 42 wildcard_text = `<PREFIX>{衣装1|衣装2|...}`、Node 100 wildcard_text = `{ポーズ1|ポーズ2|...} <SUFFIX>` の形で投入する。中括弧結合を省略したり単一文字列で直接置換したりしない。
 - **[Discord Bridge] yahuoku2.json / yahuoku3.json の wildcard_text 中身を直接書き戻さない**: 事前プールは撤廃済み。プール内容は毎回チャット経由で Grok が生成する。JSON を手で編集してワイルドカード内容を復活させても `_extract_prefix()` / `_extract_suffix()` が PREFIX/SUFFIX のみを読むため無視されるが、フォーマットを壊して起動失敗する可能性がある。
 - **[Discord Bridge] `_extra_scenes` / `discord_extra_scenes.json` 関連コードを復活させない**: pool 拡張概念は撤廃済み。`_load_extra_scenes()` / `_save_extra_scenes()` / `add_yahuoku_scenes()` / `add_pool_items()` 等のシンボルはすべて削除済み。再追加する場合は pool-less 設計との整合性を慎重に検討すること。
