@@ -1,5 +1,6 @@
 from datetime import datetime as _datetime
 import secrets as _secrets
+import re as _re
 
 # ─── チャンネル別 LoRA strength 上書き値 ──────────────────────────
 _lora_overrides_by_channel: dict = {}
@@ -88,8 +89,8 @@ def generate_yahuoku(variant: int, count: int,
                      channel_id: int = 0) -> list:
     """1 枚ごとに costume_pool / pose_pool から 1 項目を random.choice して生成。
 
-    costume_pool: 衣装+背景の英語自然文リスト（Grok が生成）
-    pose_pool:    ポーズ+構図の英語自然文リスト（Grok が生成）
+    costume_pool: 衣装+背景の英語自然文リスト（LLM が生成）
+    pose_pool:    ポーズ+構図の英語自然文リスト（LLM が生成）
     戻り値: [{'prompt_id', 'files', 'seed', 'variant', 'costume_used', 'pose_used'}, ...]
     """
     costumes = [_sanitize_pool_item(c) for c in costume_pool if _sanitize_pool_item(c)]
@@ -213,8 +214,8 @@ def _get_pending_in_channel(channel_id: int) -> list:
             if info['channel_id'] == channel_id]
 
 
-async def _grok_select_matching(channel_id: int, query: str) -> list:
-    """Grok に prompt_meta を渡して query にマッチする short_id リストを返す。"""
+async def _llm_select_matching(channel_id: int, query: str) -> list:
+    """LLM に prompt_meta を渡して query にマッチする short_id リストを返す。"""
     import re as _re
     pending_in_ch = _get_pending_in_channel(channel_id)
     if not pending_in_ch:
@@ -240,11 +241,11 @@ async def _grok_select_matching(channel_id: int, query: str) -> list:
         '返答形式: {"matched_ids": ["id1", "id2", ...]}'
     )
 
-    client = _grok_client()
+    client = _llm_client()
     try:
         resp = await _asyncio.to_thread(
             client.chat.completions.create,
-            model=_GROK_MODEL,
+            model=_LLM_MODEL,
             max_tokens=512,
             temperature=0.2,
             messages=[
@@ -252,7 +253,7 @@ async def _grok_select_matching(channel_id: int, query: str) -> list:
                 {'role': 'user',   'content': user_payload},
             ],
         )
-        raw = resp.choices[0].message.content or '{}'
+        raw = _strip_thinking(resp.choices[0].message.content or '{}')
         m = _re.search(r'\{.*\}', raw, _re.DOTALL)
         if m:
             data = json.loads(m.group())
@@ -265,7 +266,7 @@ async def _grok_select_matching(channel_id: int, query: str) -> list:
             return valid
         return []
     except Exception as e:
-        print(f'  ⚠️  _grok_select_matching エラー: {e}')
+        print(f'  ⚠️  _llm_select_matching エラー: {e}')
         return []
 
 
@@ -638,13 +639,25 @@ def _get_history_lock(channel_id: int) -> _asyncio.Lock:
         _chat_history_locks[channel_id] = _asyncio.Lock()
     return _chat_history_locks[channel_id]
 
-# ── Grok クライアント ─────────────────────────────────────────────
-_GROK_MODEL = 'grok-4'
+# ── LLM クライアント (Hermes 4 via OpenRouter) ────────────────────
+_LLM_MODEL = 'nousresearch/hermes-4-405b'
 
 
-def _grok_client():
+def _llm_client():
     from openai import OpenAI
-    return OpenAI(api_key=XAI_API_KEY, base_url='https://api.x.ai/v1')
+    return OpenAI(
+        api_key=OPENROUTER_API_KEY,
+        base_url='https://openrouter.ai/api/v1',
+        default_headers={
+            'HTTP-Referer': 'https://github.com/synbai/comfyui-discord-bridge',
+            'X-Title':      'SYNBAI Discord Bridge',
+        },
+    )
+
+
+def _strip_thinking(text: str) -> str:
+    """Hermes 4 の <think>...</think> ブロックを除去して Discord 表示・履歴保存に使う。"""
+    return _re.sub(r'<think>.*?</think>', '', text, flags=_re.DOTALL).strip()
 
 
 # ── ツールスキーマ ─────────────────────────────────────────────────
@@ -759,7 +772,7 @@ _NL_TOOLS = [
         'type': 'function',
         'function': {
             'name': 'select_matching',
-            'description': 'チャンネル内の pending 画像から query にマッチする画像を Grok で絞り込んで選択する。',
+            'description': 'チャンネル内の pending 画像から query にマッチする画像を LLM で絞り込んで選択する。',
             'parameters': {
                 'type': 'object',
                 'properties': {
@@ -849,12 +862,12 @@ _CHAT_SYSTEM = (
     '- 選ばれた衣装・ポーズが prompt_meta として各画像に記録される\n'
     '- この記録を使って「M字開脚を選んで」等の絞り込みが可能\n'
     '\n'
-    '【固定文（システム自動付与・Grok は書かない）】\n'
+    '【固定文（システム自動付与・LLM は書かない）】\n'
     '- 被写体記述「young Japanese woman in her early 20s, photorealistic...」は PREFIX として自動付与\n'
     '- トリガーワード（DISUKE / jp_idol_kira / zitpussy / anus）も自動注入\n'
     '- 体テカリ（oily sheen）は Bridge が SUFFIX から除去済み。breasts exposed / vulva visible は SUFFIX として自動付与\n'
     '\n'
-    '【Grok が責任を持つもの】\n'
+    '【LLM が責任を持つもの】\n'
     '1. costume_pool: 衣装+背景の英語自然文リスト\n'
     '   - 各要素 1〜3 文。素材・色・形・場所・光・小道具を具体的に\n'
     '   - 例: "She wears a white nurse uniform with a short skirt and a stethoscope, '
@@ -930,10 +943,10 @@ _CHAT_SYSTEM = (
     '即 generate_yahuoku を呼び（1 回だけ）、結果メッセージに 1〜2 件の次提案をテキストで添える。次提案はあくまで文章であり、続けて generate_yahuoku を呼ばない。\n'
     '例: 完了！次は a) 同じナースでポーズ強め / b) 浴衣に衣装替え — 試す？\n'
     '\n'
-    '# モード B: おまかせ → 全部 Grok が決めて即実行 + 2〜3 件の次提案\n'
+    '# モード B: おまかせ → 全部 LLM が決めて即実行 + 2〜3 件の次提案\n'
     '「おまかせで 10 枚」「好きにして」「任せる」「適当に」「いい感じで」「面白いの」等の任せ言葉。\n'
     'variant / 衣装テーマ / ポーズ系統 / 露出度 / 枚数すべてを自分で決めて即実行する。\n'
-    'おまかせは Grok が遊ぶのがウリ。突飛なテーマや色気強めも歓迎（コンテンツポリシー節に従い遠慮しない）。\n'
+    'おまかせは AI が遊ぶのがウリ。突飛なテーマや色気強めも歓迎（コンテンツポリシー節に従い遠慮しない）。\n'
     '結果に「独断で〇〇系にしました」と一言添え、2〜3 件の次提案をテキストで出す（連続生成しない）。\n'
     '例: おまかせ完了！chose: yahuoku3 / 浴衣アイドル / ねっとり座りポーズ。\n'
     '次は a) 同じ顔で街中スナップ / b) もっと露出強め / c) ナース系に切替 — 続ける？\n'
@@ -1056,7 +1069,7 @@ async def _execute_tool(tool_name: str, params: dict, channel, channel_id: int) 
             if not query:
                 return '❌ query が空です'
             await channel.send(f'🔍 「{query}」に該当する画像を検索中...')
-            matched = await _grok_select_matching(channel_id, query)
+            matched = await _llm_select_matching(channel_id, query)
             if not matched:
                 await channel.send('🔍 マッチする画像が見つかりませんでした')
                 return 'マッチなし'
@@ -1128,7 +1141,7 @@ _RESET_WORDS = {'リセット', '忘れて', 'reset', '/reset', '履歴クリア
 
 
 async def chat_turn(user_text: str, channel, channel_id: int) -> None:
-    """1 ユーザー発話を受け、Grok との agentic loop を回して Discord に応答する。"""
+    """1 ユーザー発話を受け、Hermes との agentic loop を回して Discord に応答する。"""
     async with _get_history_lock(channel_id):
         if user_text.strip() in _RESET_WORDS:
             _get_history(channel_id).clear()
@@ -1138,7 +1151,7 @@ async def chat_turn(user_text: str, channel, channel_id: int) -> None:
         _get_history(channel_id).append({'role': 'user', 'content': user_text})
         _prune_history(_get_history(channel_id))
 
-        client = _grok_client()
+        client = _llm_client()
         _gen_calls_this_turn = 0
 
         for _hop in range(5):
@@ -1146,7 +1159,7 @@ async def chat_turn(user_text: str, channel, channel_id: int) -> None:
             try:
                 resp = await _asyncio.to_thread(
                     client.chat.completions.create,
-                    model=_GROK_MODEL,
+                    model=_LLM_MODEL,
                     max_tokens=2048,
                     temperature=1.0,
                     messages=[{'role': 'system', 'content': _CHAT_SYSTEM}] + _get_history(channel_id),
@@ -1154,14 +1167,16 @@ async def chat_turn(user_text: str, channel, channel_id: int) -> None:
                     tool_choice=_tool_choice,
                 )
             except Exception as e:
-                await channel.send(f'❌ Grok 呼び出しエラー: {str(e)[:400]}')
+                await channel.send(f'❌ Hermes (OpenRouter) 呼び出しエラー: {str(e)[:400]}')
                 _hist = _get_history(channel_id)
                 if _hist and _hist[-1].get('role') == 'user':
                     _hist.pop()
                 return
 
             msg = resp.choices[0].message
-            assistant_entry = {'role': 'assistant', 'content': msg.content or ''}
+            # <think>...</think> ブロックを除去（Hermes 4 hybrid reasoning 対策）
+            _clean_content = _strip_thinking(msg.content or '')
+            assistant_entry = {'role': 'assistant', 'content': _clean_content}
             if msg.tool_calls:
                 assistant_entry['tool_calls'] = [
                     {
@@ -1173,8 +1188,8 @@ async def chat_turn(user_text: str, channel, channel_id: int) -> None:
                 ]
             _get_history(channel_id).append(assistant_entry)
 
-            if msg.content and msg.content.strip():
-                await channel.send(msg.content[:1900])
+            if _clean_content and _clean_content.strip():
+                await channel.send(_clean_content[:1900])
 
             if not msg.tool_calls:
                 return
@@ -1203,10 +1218,10 @@ async def chat_turn(user_text: str, channel, channel_id: int) -> None:
 
         await channel.send('⚠️ ツール呼び出しが 5 周を超えました。中断します。')
 
-print('✅ Grok 会話エンジン準備完了')
+print(f'✅ Hermes 会話エンジン準備完了 (model: {_LLM_MODEL})')
 print('   LoRA 上書き: チャンネル別管理 (_lora_overrides_by_channel)')
-print('   Grok ツール: generate_yahuoku / set_lora_strength / reset_lora /')
-print('               get_queue_count / cancel_queue / ask_clarification /')
+print('   Hermes ツール: generate_yahuoku / set_lora_strength / reset_lora /')
+print('                  get_queue_count / cancel_queue / ask_clarification /')
 print('               select_matching / clear_selection / show_selection /')
 print('               bulk_mosaic / bulk_save / bulk_delete')
 print('   画像選択管理: _pending_images / _selection_by_channel')

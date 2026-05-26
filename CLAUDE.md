@@ -351,25 +351,25 @@ project_root/
 | 2 | Code | GPU 確認 + Drive マウント + **bundle 存在チェック**（`comfyui_bundle.tar.zst` を再利用、未発見なら setup ノート実行案内）+ bundle 展開 + **uv pip install**（ComfyUI 依存 + `discord.py` + `anthropic` + `google-api-python-client`）+ モデル copy（parallel 2）+ Drive API 認証 |
 | 3 | Code | ComfyUI **非ブロッキング** Popen 起動（`comfy_proc` を globals に保持、`.wait()` しない）+ `_wait_port` 待機 + オプションで cloudflared（`ENABLE_TUNNEL=True` 時） |
 | 4 | Code | **WF テンプレート**: `_load_wildcard_texts(variant)` で yahuoku2/3.json の Node 42/100 を runtime 読み込み + `_extract_prefix` / `_extract_suffix` / `_strip_skin_tokens` / `_inject_trigger` / `_sanitize_pool_item` + **`_make_yahuoku_wf(variant, costume: str, pose: str)`**（1 枚 1 抽選結果方式: `generate_yahuoku` 側で `random.choice` 済みの単一文字列を受け取り WF を組み立て。`{A|B|C}` ガチャ構文は廃止）で API 形式 dict を構築（LoRA チェーン: `UNETLoader(16)→33→46→61(AuraFlow)→3(KSampler)→8(VAEDecode)` + **Detailer 二段**: Pass2 `70(UltralyticsDetectorProvider face_yolov8m.pt)→71(FaceDetailer, denoise=0.45)` + Pass3 `72(UltralyticsDetectorProvider person_yolov8m-seg.pt)→73(SegmDetectorSEGS)→76(crotch CLIPTextEncode)→77(DetailerForEachDebug, guide_size=256, denoise=0.5)` → `43(SaveImage [77,0])`。解像度 **1024×1536**、Node 46 強度 **0.5/0.5**）。末尾に LoRA（3件）+ **YOLO ファイル存在チェック**（`bbox/face_yolov8m.pt` / `segm/person_yolov8m-seg.pt`）→ 不在なら ⚠️ 警告 |
-| 5 | Code | **ヘルパー定義**: `_submit_workflow` / `_wait_for_completion_images` / **`generate_yahuoku`**（1 枚ごとに `random.choice` して `costume_used`/`pose_used` を結果 dict に記録）/ `_drive_share_link` + `_lora_overrides_by_channel` チャンネル別 dict。**+ `_pending_images` 短 ID 管理**（`_register_image` / `_resolve_image` / `_toggle_selection` / `_clear_selection` / `_get_selection` / `_get_pending_in_channel`）**+ ステータスメッセージ**（`_render_status` / `_ensure_status_message` / `_refresh_status`）**+ YOLO+GrabCut+ガウスぼかし**（`_yolo_get_models` / `_yolo_detect_genitals` / `_grabcut_mask_in_bbox` / `_apply_gaussian_blur` / `_build_mosaic_image` / `_build_preview_image` / `_save_selected` / `_delete_image_safely`）**+ 一括処理**（`_bulk_mosaic` / `_bulk_save` / `_bulk_delete`）。**Grok 会話エンジン**: `_NL_TOOLS`（**12 ツール**: 既存 6 + `select_matching` / `clear_selection` / `show_selection` / `bulk_mosaic` / `bulk_save` / `bulk_delete`）/ `_CHAT_SYSTEM`（【画像選択モード】節追記）/ `_prune_history(history)` / `_execute_tool`（新 6 ツール対応）/ `chat_turn` |
+| 5 | Code | **ヘルパー定義**: `_submit_workflow` / `_wait_for_completion_images` / **`generate_yahuoku`**（1 枚ごとに `random.choice` して `costume_used`/`pose_used` を結果 dict に記録）/ `_drive_share_link` + `_lora_overrides_by_channel` チャンネル別 dict。**+ `_pending_images` 短 ID 管理**（`_register_image` / `_resolve_image` / `_toggle_selection` / `_clear_selection` / `_get_selection` / `_get_pending_in_channel`）**+ ステータスメッセージ**（`_render_status` / `_ensure_status_message` / `_refresh_status`）**+ YOLO+GrabCut+ガウスぼかし**（`_yolo_get_models` / `_yolo_detect_genitals` / `_grabcut_mask_in_bbox` / `_apply_gaussian_blur` / `_build_mosaic_image` / `_build_preview_image` / `_save_selected` / `_delete_image_safely`）**+ 一括処理**（`_bulk_mosaic` / `_bulk_save` / `_bulk_delete`）。**Hermes 会話エンジン (OpenRouter)**: `_LLM_MODEL='nousresearch/hermes-4-405b'` / `_llm_client()` / `_strip_thinking()` / `_NL_TOOLS`（**12 ツール**: 既存 6 + `select_matching` / `clear_selection` / `show_selection` / `bulk_mosaic` / `bulk_save` / `bulk_delete`）/ `_CHAT_SYSTEM`（【画像選択モード】節追記）/ `_prune_history(history)` / `_execute_tool`（新 6 ツール対応）/ `chat_turn` |
 | 6 | Code | **診断セル**（オプション実行）: ComfyUI プロセス確認・ポート疎通・ログ末尾・WF 疎通テスト |
 | 7 | Code | **Discord bot ブロック実行**: **`_reply_results`**（`_register_image` で sid 発行 → `ImageActionView(sid)` ボタン付き送信 → `_ensure_status_message`/`_refresh_status`）+ **`ImageActionView`**（⬜選択/🔍検査 の 2 ボタン、`timeout=None`、`custom_id` = `synbai:toggle:{sid}` / `synbai:inspect:{sid}`）+ **`BulkDeleteConfirmView`**（一括削除二段階確認、owner_id チェック、timeout=30）+ スラッシュコマンド **11** 個登録（既存 5: `/lora_set` `/lora_reset` `/queue` `/cancel` `/chat_reset` + 新規 6: `/select_all` `/select_clear` `/select_show` `/bulk_mosaic` `/bulk_save` `/bulk_delete`）+ **`on_message`** + **`on_ready`**（`bot.add_view(ImageActionView())` で View 永続化）+ `await bot.start()` |
 
 **会話型ディスカッション相棒モード（チャット入力・メイン操作）:**
 
-`DISCORD_CHANNEL_IDS` に登録されたチャンネルにテキストを投稿するだけで Grok が意図を解釈して画像を生成する。スラッシュコマンド（11 個）との併用可。**複数チャンネルは会話履歴・LoRA 設定が独立**（チャンネル別 dict で管理）。
+`DISCORD_CHANNEL_IDS` に登録されたチャンネルにテキストを投稿するだけで Hermes が意図を解釈して画像を生成する。スラッシュコマンド（11 個）との併用可。**複数チャンネルは会話履歴・LoRA 設定が独立**（チャンネル別 dict で管理）。
 
-- **Grok が毎回 `costume_pool` と `pose_pool` を新規生成**: プールは使い捨て、Drive 永続化なし
+- **Hermes が毎回 `costume_pool` と `pose_pool` を新規生成**: プールは使い捨て、Drive 永続化なし
 - **ガチャ機構 `{A|B|C}` は維持**: Node 42（衣装+背景）と Node 100（ポーズ+構図）が ImpactWildcardProcessor で独立ガチャ
-- **PREFIX/SUFFIX/トリガーワードは自動付与**: Grok は衣装+背景・肌質感・髪型・髪色・ポーズ+構図の英語自然文を担当（2026-05-24 より肌/髪の記述を解禁）。体テカリ（oily sheen 等）はBridge runtime に PREFIX/SUFFIX から剥がされるため costume_pool 内で自由に記述可。**肛門系の解剖学的詳細（anus visible / puckered anus / anal exposure / spread cheeks 等）は SUFFIX 非カバーのため pose_pool に書いてよい（2026-05-24 解禁）**
+- **PREFIX/SUFFIX/トリガーワードは自動付与**: LLM は衣装+背景・肌質感・髪型・髪色・ポーズ+構図の英語自然文を担当（2026-05-24 より肌/髪の記述を解禁）。体テカリ（oily sheen 等）はBridge runtime に PREFIX/SUFFIX から剥がされるため costume_pool 内で自由に記述可。**肛門系の解剖学的詳細（anus visible / puckered anus / anal exposure / spread cheeks 等）は SUFFIX 非カバーのため pose_pool に書いてよい（2026-05-24 解禁）**
 - **3 モード設計（2026-05-23）**:
   - **モード A（明確指示）**: テーマ+枚数が揃ったリクエスト → 即実行 + 結果に 1〜2 件の次提案
-  - **モード B（おまかせ）**: 「おまかせ」「好きにして」「任せる」等 → Grok が variant/衣装/ポーズ/枚数を全部決めて即実行 + 2〜3 件の次提案
+  - **モード B（おまかせ）**: 「おまかせ」「好きにして」「任せる」等 → LLM が variant/衣装/ポーズ/枚数を全部決めて即実行 + 2〜3 件の次提案
   - **モード C（曖昧）**: テーマも枚数も未指定 → ツールを呼ばず 3 案を提示（A/B/C 形式）→ 選択後に実行。「全部試す」で 3 案連投
 - **文脈を引き継ぐ**（「もう 3 枚」→ 直前と同じ variant/衣装で 3 枚）
 - **会話履歴**: 最大 20 ターン保持（bot 再起動または `/chat_reset` でクリア）。「リセット」「忘れて」テキストでもクリア可
-- **モデル**: Grok 4 (xAI フラッグシップ)。`_grok_client()` + `_GROK_MODEL = 'grok-4'`、`temperature=1.0`、`_CHAT_SYSTEM` に explicit/NSFW 許可文言入り（2026-05-23 切替）
-- **コスト**: prompt caching なし（xAI 非対応）。1 ターンごとに system + tools + 履歴がフル課金
+- **モデル**: Nous Hermes 4 405B (OpenRouter 経由)。`_llm_client()` + `_LLM_MODEL = 'nousresearch/hermes-4-405b'`、`temperature=1.0`、`_CHAT_SYSTEM` に explicit/NSFW 許可文言入り。hybrid reasoning モード（`<think>...</think>` ブロック）は `_strip_thinking()` で除去してから Discord 送信・履歴保存
+- **コスト**: input $1 / output $3 per 1M tokens（Grok-4 比で output 5 倍安）。prompt caching なし（OpenRouter 非対応）。1 ターンごとに system + tools + 履歴がフル課金
 - **`on_message` の安全ガード 4 条件**: bot 自身のメッセージ・チャンネル ID 不一致・`/` 始まり（スラッシュコマンド）・空文字 → すべてスキップ
 - **`_chat_history_locks`**: チャンネル別 `asyncio.Lock()` dict（`_get_history_lock(channel_id)` で取得）。並行投稿時の履歴競合を防止（チャンネル間は並列実行可）
 - **`_execute_tool`**: ツール名 → 既存ヘルパー（`generate_yahuoku` 等）へのディスパッチャ（生成系は `asyncio.to_thread` 経由）。`_reply_results` は cell-7 で定義されるが runtime 参照のため問題なし
@@ -394,7 +394,7 @@ project_root/
 | `DISCORD_CHANNEL_IDS` | Bot が応答するチャンネルの ID（開発者モードで右クリックコピー）。**カンマ区切りで複数指定可**（例: `123456789,987654321`）。1 チャンネルのみなら値を 1 つ | 必須 |
 | `DISCORD_GUILD_ID` | Bot を招待したサーバーの ID（開発者モードで右クリックコピー） | 必須 |
 | `ANTHROPIC_API_KEY` | Anthropic API キー（将来拡張用、現在は未使用） | 任意 |
-| `XAI_API_KEY` | xAI API キー（会話エンジン Grok 用） | 必須 |
+| `OPENROUTER_API_KEY` | OpenRouter API キー（会話エンジン Hermes 4 用）。[openrouter.ai/keys](https://openrouter.ai/keys) で発行、クレジット事前入金必須 | 必須 |
 
 **スラッシュコマンド一覧（5 個）:**
 
@@ -736,7 +736,11 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Discord Bridge 会話モード] `_chat_history` の OpenAI 形式（`assistant.tool_calls` / `role:'tool'` / `tool_call_id` ペア）を崩さない。Anthropic 形式の content block 配列に戻すと `chat.completions.create` が 400 を返す**
 - **[Discord Bridge 会話モード] `_prune_history` の「`tool_calls` 付き assistant 削除時に対応する `role:'tool'` を連続削除」ガードと「末尾の先頭孤立 tool 一掃ループ」の両方を外さない。前者はループ内の孤立 tool 除去、後者はループ後に先頭が `role:'tool'` になる edge case への対処。どちらが欠けても xAI API が 400 を返す（2026-05-24 後者を追加）**
 - **[Discord Bridge 会話モード] `_chat_history` をディスク永続化しない**: Drive に書くと再起動跨ぎで古い文脈が残り混乱する。揮発設計を維持すること。
-- **[Discord Bridge 会話モード] `_GROK_MODEL` を `grok-4-fast-reasoning` 等の reasoning 変種に戻さない**: reasoning 系は内部 safety chain-of-thought が走り explicit プール生成で refuse 率が上がる。2026-05-23 に `grok-4`（フラッグシップ）へ切替済み。
+- **[Discord Bridge 会話モード] `_LLM_MODEL` を検閲が強いモデル（GPT-4 / Claude 等）に戻さない**: Hermes 4 は steerable 設計で `_CHAT_SYSTEM` の explicit 許可文言が確実に効く。OpenAI / Anthropic 系モデルに切り替えると costume_pool / pose_pool 生成で refusal が多発する。xAI Grok-4 も refusal が散発していたため 2026-05-27 に Hermes 4 へ完全置換済み。
+- **[Discord Bridge 会話モード] `_llm_client()` の `base_url` を `https://openrouter.ai/api/v1` 以外に勝手に変えない**: Nous 直 API (`api.nousresearch.com`) や Together AI 等へ切替時はモデル ID 体系が異なる（例: Together は `meta-llama/Meta-Llama-3.1-405B` 形式）。変更時はモデル ID と headers も同時に更新すること。
+- **[Discord Bridge 会話モード] `_strip_thinking()` を外さない / 外して生ストリームを Discord に送らない**: Hermes 4 の hybrid reasoning が `<think>...</think>` ブロックを出力した場合、Discord に思考ログが 1900 文字送信されてノイズになる。履歴保存も `_strip_thinking` 後のテキストを使うことで context 節約。
+- **[Discord Bridge] `OPENROUTER_API_KEY` のクレジット残高を 0 のまま運用しない**: OpenRouter は前払いクレジット制。0 残高で API が即 402 を返す。最低 $10 以上のクレジットを事前入金して運用すること。
+- **[Discord Bridge] `_llm_client()` の `HTTP-Referer` / `X-Title` ヘッダを削除しない**: OpenRouter の app identification 用。削除しても動くが free-tier rate limit の影響を受けやすくなる可能性がある。
 - **[Discord Bridge 会話モード] `_CHAT_SYSTEM` のコンテンツポリシー節（【コンテンツポリシー（必読）】）を削除しない**: 運用者は成人・プライベート Discord 前提の explicit 許可文言。削除すると Grok が costume_pool / pose_pool 生成で refusal する問題が再発する（2026-05-23 追加）。
 - **[Discord Bridge 会話モード] `_CHAT_SYSTEM` の【会話モード（楽しみ方）】節を旧【会話戦略】（事務的即実行のみ）に戻さない**: モード A/B/C とおまかせ機能はユーザー指定の体験。旧節は 2026-05-23 に完全差し替え済み（提案なし・ask_clarification 1 問のみの旧挙動は廃止）。
 - **[Discord Bridge] Discord bot セルで `asyncio.run()` を使わない**: Jupyter/Colab カーネルは既にイベントループを実行中であり `asyncio.run(bot.start(...))` は `RuntimeError` になる。`await bot.start(DISCORD_BOT_TOKEN)` に置き換えること（IPython のトップレベル await を使用）。
