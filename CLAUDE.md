@@ -647,7 +647,7 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Discord Bridge] `/free` コマンドで Anthropic API レート制限エラーが出る**: `claude_refine_prompt()` はエラー時にユーザー入力プロンプトをそのままフォールバックとして返すため、画像生成自体は継続する。レート制限が頻発する場合は `ENABLE_CLAUDE_REFINE=False` に設定する。
 - **[Discord Bridge] Discord ファイルアップロード上限 (24MB) を超える画像は Drive 共有リンクで返す**: `_drive_share_link()` が `google-api-python-client` の Drive API v3 経由でリンクを生成する。Drive API の認証は cell2 の `auth.authenticate_user()` で完了している必要がある。
 - **[Discord Bridge] `_lora_overrides` はノート再起動でリセットされる**: `/lora_set` で変更した LoRA strength は `_lora_overrides` セッション変数に保持されるため、セル5 を再実行するかノートを再起動するとデフォルト値に戻る。
-- **[Discord Bridge] ボタン UI は bot 再起動でセッション失効**: `bot.add_view(ImageActionView())` で View は復活するが `_pending_images` / `_selection_by_channel` 揮発のため旧ボタンは「セッション情報失効」ephemeral を返す。
+- **[Discord Bridge] ボタン UI は bot 再起動でセッション失効（ephemeral 通知あり）**: `ToggleButton` / `InspectButton` を `discord.ui.DynamicItem` として登録（`bot.add_dynamic_items`）しているため、再起動後も旧メッセージのボタンクリックはキャッチされる。ただし `_pending_images` / `_selection_by_channel` は揮発のため `_resolve_image(sid)` が None を返し「セッション情報失効」ephemeral を返す（silent fail ではなくなった）。
 - **[Discord Bridge] GrabCut は背景肌色のシーンで精度劣化**: 前景抽出の誤判定が起きやすい。🔍検査ボタンで事前確認可能。
 - **[Discord Bridge] GrabCut 処理時間 1〜3 秒/BBox**: 一括モザイク 10 枚で 10〜30 秒。CPU 推論のため生成中と競合しない。
 - **[Discord Bridge] 男性器 YOLO は setup 再実行で DL**: `thatsca145/nsfw_yolos` の `Penis.pt` を DL。ファイルが見つからない場合は警告ログ + 女性器のみで継続。
@@ -777,6 +777,8 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Discord Bridge] 一括削除を単段にしない**: `BulkDeleteConfirmView` 二段階確認必須。
 - **[Discord Bridge] `select_matching` の Grok 呼出で画像メタを無制限送信しない**: 100 枚超は警告 + メタを `id/variant/costume 80字/pose 80字` に圧縮して送信。
 - **[Discord Bridge] ステータスメッセージ更新を全 toggle ごとに同期 edit しない**: Discord レートリミット対策で `asyncio.create_task` で非ブロッキング edit、edit エラーは warning ログのみ。
+- **[Discord Bridge] `bot.add_view(ImageActionView())` に戻さない**: 2026-05-27 に `discord.ui.DynamicItem` パターン（`ToggleButton` / `InspectButton`）に刷新済み。`bot.add_view` では `sid=''` 時に children なし View が登録されるだけで listener が張れず、再起動後の旧ボタンが silent fail になる（ephemeral も発火しない）。`on_ready` では必ず `bot.add_dynamic_items(ToggleButton, InspectButton)` を使うこと。
+- **[Discord Bridge] `ImageActionView` を class に戻さない**: 2026-05-27 以降 `ImageActionView(sid)` は `discord.ui.View` を返す **関数**。クラスに戻すと `DynamicItem` への移行が崩れ、新規メッセージの View 構築でエラーになる。
 - **コード・設定・ワークフローを変更したら必ず CLAUDE.md を同時更新する**: 「実装する際は CLAUDE.md も同時に更新する」はすべての変更に適用される。セル構造・ノード構成・CUSTOM_NODES・既知の制約・してはいけないことなど、変更内容に応じた節を追記・修正する。
 - **変更・修正・追加するたびに全体のエラー/バグを検査し予想される現象を考えてから実施する**: 単発の変更でも (1) 影響範囲の洗い出し、(2) edge case（特殊文字・アポストロフィ・改行・空文字列・Unicode 等）の予想、(3) 既存セル/スクリプトとの相互作用、(4) Colab 実行時の挙動、(5) 同期対象ファイル間の整合性、を必ず確認する。例: `YAHUOKU2_WORKFLOW` を更新する際は「wildcard_text に Python 文字列を壊す文字が含まれていないか」「yahuoku2.json と setup.ipynb 埋め込みの両方で同じ JSON か」「セル4 の他のセクションを破壊していないか」を毎回チェックする。対症療法的な部分修正で先に進めず、根本原因を追って恒久対策を入れる。
 
