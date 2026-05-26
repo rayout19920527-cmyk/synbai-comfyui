@@ -347,17 +347,17 @@ project_root/
 | # | 種類 | 役割 |
 |---|---|---|
 | 0 | Markdown | タイトル・**既存ノートとの排他注意**・Discord Bot セットアップ手順（Bot 作成 / Token 取得 / Colab Secrets 登録）・コマンドリファレンス |
-| 1 | Code | **設定**: `DRIVE_KIND` / `PROJECT_DIR="SYNBAI_ComfyUI"`（Z-Image Turbo と共有）/ `COMFY_PORT=8188` / `ENABLE_TUNNEL=False` / `ENABLE_CLAUDE_REFINE=True` / Colab Secrets 読み込み（`DISCORD_BOT_TOKEN` / `DISCORD_CHANNEL_IDS`（カンマ区切り複数可） / `DISCORD_GUILD_ID` / `ANTHROPIC_API_KEY`） |
+| 1 | Code | **設定**: `DRIVE_KIND` / `PROJECT_DIR="SYNBAI_ComfyUI"`（Z-Image Turbo と共有）/ `COMFY_PORT=8188` / `ENABLE_TUNNEL=False` / `ENABLE_CLAUDE_REFINE=True` / Colab Secrets 読み込み（`DISCORD_BOT_TOKEN` / `DISCORD_CHANNEL_IDS`（カンマ区切り複数可） / `DISCORD_GUILD_ID` / `ANTHROPIC_API_KEY`）+ **`MOSAIC_CONFIG`** dict（yolo_models: Pussy.pt + Penis.pt / yolo_conf / yolo_device=cpu / blur_kernel_ratio 等 16 キー固定） |
 | 2 | Code | GPU 確認 + Drive マウント + **bundle 存在チェック**（`comfyui_bundle.tar.zst` を再利用、未発見なら setup ノート実行案内）+ bundle 展開 + **uv pip install**（ComfyUI 依存 + `discord.py` + `anthropic` + `google-api-python-client`）+ モデル copy（parallel 2）+ Drive API 認証 |
 | 3 | Code | ComfyUI **非ブロッキング** Popen 起動（`comfy_proc` を globals に保持、`.wait()` しない）+ `_wait_port` 待機 + オプションで cloudflared（`ENABLE_TUNNEL=True` 時） |
-| 4 | Code | **WF テンプレート**: `_load_wildcard_texts(variant)` で yahuoku2/3.json の Node 42/100 を runtime 読み込み + `_extract_prefix` / `_extract_suffix` / `_strip_skin_tokens` / `_inject_trigger` / `_sanitize_pool_item` + `_make_yahuoku_wf(variant, costume_pool, pose_pool)` で API 形式 dict を構築（LoRA チェーン: `UNETLoader(16)→33→46→61(AuraFlow)→3(KSampler)→8(VAEDecode)` + **Detailer 二段**: Pass2 `70(UltralyticsDetectorProvider face_yolov8m.pt)→71(FaceDetailer, denoise=0.45)` + Pass3 `72(UltralyticsDetectorProvider person_yolov8m-seg.pt)→73(SegmDetectorSEGS)→76(crotch CLIPTextEncode)→77(DetailerForEachDebug, guide_size=256, denoise=0.5)` → `43(SaveImage [77,0])`。解像度 **1024×1536**、Node 46 強度 **0.5/0.5**）。末尾に LoRA（3件）+ **YOLO ファイル存在チェック**（`bbox/face_yolov8m.pt` / `segm/person_yolov8m-seg.pt`）→ 不在なら ⚠️ 警告 |
-| 5 | Code | **ヘルパー定義**: `_submit_workflow` / `_wait_for_completion_images` / `generate_yahuoku` / `_drive_share_link` + `_lora_overrides_by_channel` チャンネル別 dict。**Grok 会話エンジン**: `_NL_TOOLS`（6 ツール）/ `_CHAT_SYSTEM` / `_prune_history(history)`（ループ内連続削除 + **末尾の先頭孤立 tool 一掃** 両方実装）/ `_execute_tool`（`cancel_queue` は `await _asyncio.to_thread(requests.post, ...)` でノンブロッキング化済み）/ `chat_turn` |
+| 4 | Code | **WF テンプレート**: `_load_wildcard_texts(variant)` で yahuoku2/3.json の Node 42/100 を runtime 読み込み + `_extract_prefix` / `_extract_suffix` / `_strip_skin_tokens` / `_inject_trigger` / `_sanitize_pool_item` + **`_make_yahuoku_wf(variant, costume: str, pose: str)`**（1 枚 1 抽選結果方式: `generate_yahuoku` 側で `random.choice` 済みの単一文字列を受け取り WF を組み立て。`{A|B|C}` ガチャ構文は廃止）で API 形式 dict を構築（LoRA チェーン: `UNETLoader(16)→33→46→61(AuraFlow)→3(KSampler)→8(VAEDecode)` + **Detailer 二段**: Pass2 `70(UltralyticsDetectorProvider face_yolov8m.pt)→71(FaceDetailer, denoise=0.45)` + Pass3 `72(UltralyticsDetectorProvider person_yolov8m-seg.pt)→73(SegmDetectorSEGS)→76(crotch CLIPTextEncode)→77(DetailerForEachDebug, guide_size=256, denoise=0.5)` → `43(SaveImage [77,0])`。解像度 **1024×1536**、Node 46 強度 **0.5/0.5**）。末尾に LoRA（3件）+ **YOLO ファイル存在チェック**（`bbox/face_yolov8m.pt` / `segm/person_yolov8m-seg.pt`）→ 不在なら ⚠️ 警告 |
+| 5 | Code | **ヘルパー定義**: `_submit_workflow` / `_wait_for_completion_images` / **`generate_yahuoku`**（1 枚ごとに `random.choice` して `costume_used`/`pose_used` を結果 dict に記録）/ `_drive_share_link` + `_lora_overrides_by_channel` チャンネル別 dict。**+ `_pending_images` 短 ID 管理**（`_register_image` / `_resolve_image` / `_toggle_selection` / `_clear_selection` / `_get_selection` / `_get_pending_in_channel`）**+ ステータスメッセージ**（`_render_status` / `_ensure_status_message` / `_refresh_status`）**+ YOLO+GrabCut+ガウスぼかし**（`_yolo_get_models` / `_yolo_detect_genitals` / `_grabcut_mask_in_bbox` / `_apply_gaussian_blur` / `_build_mosaic_image` / `_build_preview_image` / `_save_selected` / `_delete_image_safely`）**+ 一括処理**（`_bulk_mosaic` / `_bulk_save` / `_bulk_delete`）。**Grok 会話エンジン**: `_NL_TOOLS`（**12 ツール**: 既存 6 + `select_matching` / `clear_selection` / `show_selection` / `bulk_mosaic` / `bulk_save` / `bulk_delete`）/ `_CHAT_SYSTEM`（【画像選択モード】節追記）/ `_prune_history(history)` / `_execute_tool`（新 6 ツール対応）/ `chat_turn` |
 | 6 | Code | **診断セル**（オプション実行）: ComfyUI プロセス確認・ポート疎通・ログ末尾・WF 疎通テスト |
-| 7 | Code | **Discord bot ブロック実行**: スラッシュコマンド **5** 個登録（`/lora_set`（node_id バリデーション: `{'33','46'}` のみ受付）`/lora_reset` `/queue` `/cancel`（`await asyncio.to_thread(requests.post,...)` でノンブロッキング）`/chat_reset`）+ **`on_message`**（`if message.author.bot: return` で全 bot/webhook を弾く）+ `await bot.start()` — `except KeyboardInterrupt` / `except Exception` / `finally` で必ずクリーンアップ |
+| 7 | Code | **Discord bot ブロック実行**: **`_reply_results`**（`_register_image` で sid 発行 → `ImageActionView(sid)` ボタン付き送信 → `_ensure_status_message`/`_refresh_status`）+ **`ImageActionView`**（⬜選択/🔍検査 の 2 ボタン、`timeout=None`、`custom_id` = `synbai:toggle:{sid}` / `synbai:inspect:{sid}`）+ **`BulkDeleteConfirmView`**（一括削除二段階確認、owner_id チェック、timeout=30）+ スラッシュコマンド **11** 個登録（既存 5: `/lora_set` `/lora_reset` `/queue` `/cancel` `/chat_reset` + 新規 6: `/select_all` `/select_clear` `/select_show` `/bulk_mosaic` `/bulk_save` `/bulk_delete`）+ **`on_message`** + **`on_ready`**（`bot.add_view(ImageActionView())` で View 永続化）+ `await bot.start()` |
 
 **会話型ディスカッション相棒モード（チャット入力・メイン操作）:**
 
-`DISCORD_CHANNEL_IDS` に登録されたチャンネルにテキストを投稿するだけで Grok が意図を解釈して画像を生成する。スラッシュコマンド（5 個）との併用可。**複数チャンネルは会話履歴・LoRA 設定が独立**（チャンネル別 dict で管理）。
+`DISCORD_CHANNEL_IDS` に登録されたチャンネルにテキストを投稿するだけで Grok が意図を解釈して画像を生成する。スラッシュコマンド（11 個）との併用可。**複数チャンネルは会話履歴・LoRA 設定が独立**（チャンネル別 dict で管理）。
 
 - **Grok が毎回 `costume_pool` と `pose_pool` を新規生成**: プールは使い捨て、Drive 永続化なし
 - **ガチャ機構 `{A|B|C}` は維持**: Node 42（衣装+背景）と Node 100（ポーズ+構図）が ImpactWildcardProcessor で独立ガチャ
@@ -405,6 +405,12 @@ project_root/
 | `/queue` | — | ComfyUI の残キュー数を表示 |
 | `/cancel` | — | キューをクリアして現在の生成を中断 |
 | `/chat_reset` | — | 会話履歴をリセット（チャット入力モードのコンテキストをクリア） |
+| `/select_all` | — | チャンネル内 pending 全画像を選択 |
+| `/select_clear` | — | 選択全解除 |
+| `/select_show` | — | 現在の選択状態を ephemeral で表示 |
+| `/bulk_mosaic` | — | 一括モザイク（ガウスぼかし: 女性器・男性器のみ）→ 結果をチャンネルに再投稿 |
+| `/bulk_save` | — | 一括保存 → ephemeral で結果報告 |
+| `/bulk_delete` | — | `BulkDeleteConfirmView` を ephemeral で表示（二段階確認） |
 
 ### HiDream Discord Bridge ノート (`synbai_discord_bridge_hidream.ipynb`) のセル構造
 
@@ -641,6 +647,12 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Discord Bridge] `/free` コマンドで Anthropic API レート制限エラーが出る**: `claude_refine_prompt()` はエラー時にユーザー入力プロンプトをそのままフォールバックとして返すため、画像生成自体は継続する。レート制限が頻発する場合は `ENABLE_CLAUDE_REFINE=False` に設定する。
 - **[Discord Bridge] Discord ファイルアップロード上限 (24MB) を超える画像は Drive 共有リンクで返す**: `_drive_share_link()` が `google-api-python-client` の Drive API v3 経由でリンクを生成する。Drive API の認証は cell2 の `auth.authenticate_user()` で完了している必要がある。
 - **[Discord Bridge] `_lora_overrides` はノート再起動でリセットされる**: `/lora_set` で変更した LoRA strength は `_lora_overrides` セッション変数に保持されるため、セル5 を再実行するかノートを再起動するとデフォルト値に戻る。
+- **[Discord Bridge] ボタン UI は bot 再起動でセッション失効**: `bot.add_view(ImageActionView())` で View は復活するが `_pending_images` / `_selection_by_channel` 揮発のため旧ボタンは「セッション情報失効」ephemeral を返す。
+- **[Discord Bridge] GrabCut は背景肌色のシーンで精度劣化**: 前景抽出の誤判定が起きやすい。🔍検査ボタンで事前確認可能。
+- **[Discord Bridge] GrabCut 処理時間 1〜3 秒/BBox**: 一括モザイク 10 枚で 10〜30 秒。CPU 推論のため生成中と競合しない。
+- **[Discord Bridge] 男性器 YOLO は setup 再実行で DL**: `thatsca145/nsfw_yolos` の `Penis.pt` を DL。ファイルが見つからない場合は警告ログ + 女性器のみで継続。
+- **[Discord Bridge] `select_matching` の精度は Grok 任せ**: 「M字開脚」のような明確な語は高精度、曖昧な指示は誤マッチもある。誤選択時は `/select_clear` で手動再選択。
+- **[Discord Bridge] ステータスメッセージは 24h TTL**: 最終更新から 24h 経過または新規生成起動時に message_id を破棄し、次回新規送信。
 - **[Discord Bridge Video] 動画ファイルは通常 8MB を超えるため Discord に直接送信できない**: `_reply_video()` が自動でサイズ判定し、8MB 超の場合は Drive 共有リンクを返す。Drive API の認証は cell2 の `google.auth.default()` で完了している必要がある。
 - **[Discord Bridge Video] 入力画像は Discord の添付ファイルとして渡す**: コマンド実行時に画像をドラッグ&ドロップして添付する。`_download_url_sync()` が `/tmp/` にダウンロードし `_upload_image()` で ComfyUI に渡す。URL だけのテキスト入力は受け付けない。
 - **[Discord Bridge Video] チェーン生成は時間がかかる**: 1 セグメントあたり 5〜15 分（A14B）× 最大 4 段 = 最大 60 分。Discord の Interaction timeout (15 分) を超えるため、`await itx.response.defer()` で先に応答し `followup.send()` で結果を返す設計にしている。
@@ -714,6 +726,9 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Discord Bridge 会話モード] `_prune_history()` のガード（孤立 tool_result 削除）を外さない**: 孤立した tool_result が履歴先頭に残ると Anthropic API が 400 を返す。
 - **[Discord Bridge 会話モード] agentic loop の上限 5 周を解除しない**: 暴走時の Claude 課金とユーザー待ち時間を抑える。5 周で打ち切って警告する設計。
 - **[Discord Bridge 会話モード] `chat_turn` の `_gen_calls_this_turn` / `tool_choice='none'` 切替を削除しない**: 1 ターン 1 生成のための物理ガード。プロンプト追従だけに任せると agentic loop が暴走する（2026-05-25 実証）。
+- **[Discord Bridge 会話モード] `_execute_tool` の count 上限 5 を解除しない**: Grok が count=20 等の大量生成を渡すと内部ループで 1 ターン 20 枚生成する暴走経路（2026-05-25 実証）。物理ガードとして必須。
+- **[Discord Bridge 会話モード] `chat_turn` の並列 `tool_calls` 内 2 回目以降の `generate_yahuoku` スキップガードを外さない**: Grok-4 が 1 message 内で `generate_yahuoku` を並列 tool_calls として複数返した場合、`_gen_calls_this_turn` の事後インクリメントだけでは止められない（2026-05-25 追加）。
+- **[Discord Bridge 会話モード] `_CHAT_SYSTEM` から「count は 1〜5 の範囲で渡す」「並列 tool_calls 禁止」の節を削除しない**: 物理ガードに加えてプロンプト側でも明示することで Grok の暴走頻度を下げる。物理ガード単独では「ガードに弾かれた → 再投入」のループが理論上残る（2026-05-25 追加）。
 - **[Discord Bridge 会話モード] `_CHAT_SYSTEM` 冒頭の【1 ターン 1 生成の鉄則】節を削除しない**: 削除すると Grok が「次提案」を text ではなく次ツール呼びにすり替えて連投する（2026-05-25 実証）。
 - **[Discord Bridge 会話モード] `_CHAT_SYSTEM` から「3 案を順番に generate_yahuoku で連投」「差分指示は即実行（連続）」の旧表現に戻さない**: 連投許可の温床。複数案は必ずテキスト提案 → ユーザー次発話のサイクルで行う。
 - **[Discord Bridge 会話モード] `intents.message_content = True` と Developer Portal の Message Content Intent ON を同時に維持する**: コード側だけでは `message.content` が空文字になり無反応になる（silent fail）。
@@ -748,6 +763,20 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Discord Bridge] dedicated 股間 BBox (`bbox/Pussy.pt`) ＋ person-seg フォールバックの分岐を片側だけにしない**: `_make_yahuoku_wf()` が `_use_dedicated` 判定 → 専用なら `BboxDetectorSEGS`、未配置なら `SegmDetectorSEGS`。setup 再実行漏れでも bridge が壊れない構造。片側のみに固定すると環境差で起動失敗または股間 inpaint が無効化する（2026-05-25 追加）。
 - **[Discord Bridge] Text Concatenate (Node 101) の delimiter を `". "` から変えない**: Qwen3 の文区切り解釈安定化のため。`" "` に戻すと costume+pose が 1 文として読まれ attention が拡散する（2026-05-25 検証）。
 - **[Discord Bridge 会話モード] `_CHAT_SYSTEM` の「instruction prefix を pool に書かない」「自然文 1 センテンスで書く」を削除しない**: Grok が `<Prompt Start>` を pool 要素に書き戻すと `_make_yahuoku_wf()` 出力で PREFIX が二重化し Qwen3 追従が劣化する。タグ羅列も Qwen3 で品質低下（2026-05-25 追加）。
+- **[Discord Bridge] `_pending_images` / `_selection_by_channel` / `_status_message_by_channel` を Drive 永続化しない**: 揮発設計を維持。`_chat_history` と同方針。
+- **[Discord Bridge] `MOSAIC_CONFIG` のキー名を勝手にリネームしない**: cell-5 / cell-7 のヘルパーが全参照。
+- **[Discord Bridge] モザイク手法をピクセル化に戻さない**: `cv2.GaussianBlur` 固定。日本一般水準モザイクの再現値。
+- **[Discord Bridge] 肛門専用 YOLO を `yolo_models` に追加しない**: 仕様上対象外。追加が必要な場合は明示フラグで制御。
+- **[Discord Bridge] モザイク用 YOLO を GPU に載せない**: VRAM 競合 OOM。`yolo_device='cpu'` 固定。
+- **[Discord Bridge] GrabCut の `iterCount` を 20 等に上げない**: 線形に遅くなる。
+- **[Discord Bridge] `_make_yahuoku_wf` を `{A|B|C}` ガチャ構文に戻さない**: 1 枚 1 抽選結果方式を維持しないと `prompt_meta` が記録できず `select_matching` が機能しない。
+- **[Discord Bridge] `custom_id` に絶対パスやファイル名を埋め込まない**: 100 文字制約 + 日本語パス URL エンコード問題。`synbai:{action}:{short_id}` 固定形式。
+- **[Discord Bridge] モザイク検出 0 件 / GrabCut マスク 0% 時に元画像を上書きしない**: 失敗時は書き出しごとスキップ。
+- **[Discord Bridge] 🔍検査ボタンの処理で Drive にファイルを書かない**: dry-run は `io.BytesIO` で完結。
+- **[Discord Bridge] `yolo_models` リストでファイル不在モデルをエラーにしない**: 黙ってスキップ + 警告ログ。
+- **[Discord Bridge] 一括削除を単段にしない**: `BulkDeleteConfirmView` 二段階確認必須。
+- **[Discord Bridge] `select_matching` の Grok 呼出で画像メタを無制限送信しない**: 100 枚超は警告 + メタを `id/variant/costume 80字/pose 80字` に圧縮して送信。
+- **[Discord Bridge] ステータスメッセージ更新を全 toggle ごとに同期 edit しない**: Discord レートリミット対策で `asyncio.create_task` で非ブロッキング edit、edit エラーは warning ログのみ。
 - **コード・設定・ワークフローを変更したら必ず CLAUDE.md を同時更新する**: 「実装する際は CLAUDE.md も同時に更新する」はすべての変更に適用される。セル構造・ノード構成・CUSTOM_NODES・既知の制約・してはいけないことなど、変更内容に応じた節を追記・修正する。
 - **変更・修正・追加するたびに全体のエラー/バグを検査し予想される現象を考えてから実施する**: 単発の変更でも (1) 影響範囲の洗い出し、(2) edge case（特殊文字・アポストロフィ・改行・空文字列・Unicode 等）の予想、(3) 既存セル/スクリプトとの相互作用、(4) Colab 実行時の挙動、(5) 同期対象ファイル間の整合性、を必ず確認する。例: `YAHUOKU2_WORKFLOW` を更新する際は「wildcard_text に Python 文字列を壊す文字が含まれていないか」「yahuoku2.json と setup.ipynb 埋め込みの両方で同じ JSON か」「セル4 の他のセクションを破壊していないか」を毎回チェックする。対症療法的な部分修正で先に進めず、根本原因を追って恒久対策を入れる。
 
