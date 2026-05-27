@@ -736,8 +736,21 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Discord Bridge 会話モード] `_LLM_MODEL` を検閲が強いモデル（GPT-4 / Claude 等）に戻さない**: Hermes 4 は steerable 設計で `_CHAT_SYSTEM` の explicit 許可文言が確実に効く。OpenAI / Anthropic 系モデルに切り替えると costume_pool / pose_pool 生成で refusal が多発する。xAI Grok-4 も refusal が散発していたため 2026-05-27 に Hermes に完全置換済み。**`tools=_NL_TOOLS` パラメータを API 呼び出しに復活させない**（OpenRouter の hermes-4-405b は `tools` パラメータ非対応で 404 エラーになる。Hermes 4 ネイティブ `<tool_call>` XML 形式を維持すること）。
 - **[Discord Bridge 会話モード] `_llm_client()` の `base_url` を `https://openrouter.ai/api/v1` 以外に勝手に変えない**: Nous 直 API (`api.nousresearch.com`) や Together AI 等へ切替時はモデル ID 体系が異なる（例: Together は `meta-llama/Meta-Llama-3.1-405B` 形式）。変更時はモデル ID と headers も同時に更新すること。
 - **[Discord Bridge 会話モード] `_strip_thinking()` を外さない / 外して生ストリームを Discord に送らない**: Hermes 4 の hybrid reasoning が `<think>...</think>` ブロックを出力した場合、Discord に思考ログが 1900 文字送信されてノイズになる。履歴保存も `_strip_thinking` 後のテキストを使うことで context 節約。
+- **[Discord Bridge] cell-5 ヘッダから `import random` を削除しない**: `generate_yahuoku` 内で `random.choice` / `random.randint` を 7 箇所使用しているため必須。削除すると即 `NameError: name 'random' is not defined` でツール実行が完全失敗する（2026-05-28 実証）。
+- **[Discord Bridge] cell-5 ヘッダから `import copy` を削除しない**: `_submit_workflow` 内で `copy.deepcopy(wf_api)` を使用。削除すると即 NameError で seed/wildcard override 全失敗 → ComfyUI が WF テンプレ既定値で同一画像を量産する事象に直結（2026-05-28 実証、Drive に「同じ変な画像 4 枚」発生）。
+- **[Discord Bridge] cell-5 ヘッダから `import time` / `import requests` / `import traceback` を削除しない**: `_submit_workflow` / `_wait_for_completion_images` / `_get_queue_count` の HTTP I/O とポーリングに使用。Colab/Jupyter の `__main__` 名前空間共有で間接的に届くこともあるが、明示 import が信頼できる唯一の方法（2026-05-28 根治）。
 - **[Discord Bridge] `OPENROUTER_API_KEY` のクレジット残高を 0 のまま運用しない**: OpenRouter は前払いクレジット制。0 残高で API が即 402 を返す。最低 $10 以上のクレジットを事前入金して運用すること。
 - **[Discord Bridge] `_llm_client()` の `HTTP-Referer` / `X-Title` ヘッダを削除しない**: OpenRouter の app identification 用。削除しても動くが free-tier rate limit の影響を受けやすくなる可能性がある。
+- **[Discord Bridge 会話モード] `chat_turn` の `max_tokens=8192` を引き下げない**: Hermes 4 は `<think>` + `<tool_call>` + pool 複数件で長文化しやすく、2048 では truncation で閉じタグ欠落が頻発（2026-05-28 実証）。8192 で truncation はほぼ消える。
+- **[Discord Bridge 会話モード] `chat_turn` の `temperature=0.7` を 1.0 に戻さない**: Hermes 4 instruct は 0.7 でも品質維持し、`<tool_call>` XML 形式の崩れ頻度が顕著に低下（2026-05-28 設計）。
+- **[Discord Bridge 会話モード] `_TOOL_CALL_OPEN_RE`（閉じタグ無しフォールバック）を削除しない**: max_tokens=8192 でも長文 pool 複数件で truncation 発生時のラストリゾート。これがないと bot が無反応 silent fail に陥る（2026-05-28 設計）。
+- **[Discord Bridge 会話モード] `_parse_hermes_tool_calls` の戻り値を `(calls, errors)` 2 値タプルから単一 list に戻さない**: JSON パース失敗を握り潰すと Discord に何のフィードバックも出ず「bot が動いてない」体感を生む（2026-05-28 設計）。
+- **[Discord Bridge 会話モード] `_to_hermes_messages` の `</tool_response>` エスケープを外さない**: tool 結果に `</tool_response>` 文字列を含むテキストが来ると XML がリークしモデルが混乱（2026-05-28 設計）。
+- **[Discord Bridge 会話モード] `chat_turn` の「空応答握り潰し対処」分岐を削除しない**: `visible_text` 空 + `parsed_calls` 空 + `parse_errors` 空の三重ゼロケースで黙って return すると bot が無反応に見える（2026-05-28 設計）。
+- **[Discord Bridge 会話モード] `_build_hermes_tools_xml` の few-shot 例を削除しない**: Hermes は instruct だが `<tool_call>` 出力の安定性に明示例が貢献する（2026-05-28 設計）。
+- **[Discord Bridge 会話モード] `_strip_thinking` の閉じタグ欠落フォールバック（`<think>.*$` 行）を削除しない**: max_tokens 到達で `<think>` が閉じない場合に本文が think 残骸として Discord にリークする（2026-05-28 設計）。
+- **[Discord Bridge 会話モード] `_llm_client_instance` キャッシュを毎呼び出し new instance 方式に戻さない**: agentic loop 5 hop × 複数チャンネル並行運用で性能影響あり（2026-05-28 設計）。
+- **[Discord Bridge 会話モード] `chat_turn` に `tools=_NL_TOOLS, tool_choice=_tool_choice` パラメータを足さない**: OpenRouter の Hermes 4 405B を配信する Nebius プロバイダは `supported_parameters` に `tools` / `tool_choice` を含まない（2026-05-28 API 検証）。XML `<tool_call>` 形式が構造的に唯一の選択肢。
 - **[Discord Bridge 会話モード] `_CHAT_SYSTEM` のコンテンツポリシー節（【コンテンツポリシー（必読）】）を削除しない**: 運用者は成人・プライベート Discord 前提の explicit 許可文言。削除すると Grok が costume_pool / pose_pool 生成で refusal する問題が再発する（2026-05-23 追加）。
 - **[Discord Bridge 会話モード] `_CHAT_SYSTEM` の【会話モード（即実行 + 楽しい相棒）】節を旧モード A/B/C 設計（特に C の「3 案 A/B/C 提示してユーザーに選ばせる」）に戻さない**: ユーザーが Grok 時代のテンポを希望し提案ステップ撤廃を明示指示（2026-05-27）。楽しいトーン + 自然な次提案 1〜2 件はむしろ歓迎するが、選択肢列挙形式 A)/B)/C) は禁止。
 - **[Discord Bridge 会話モード] `_NL_TOOLS[0].generate_yahuoku.description` 末尾の「即このツールを呼ぶ（A/B/C で選ばせず自分で仮決定）」指示を「テキストで返し次発話を待つ」に戻さない**: Grok 時代の即実行テンポを維持するため。
