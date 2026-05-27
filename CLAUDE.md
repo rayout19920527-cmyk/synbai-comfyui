@@ -362,10 +362,7 @@ project_root/
 - **Hermes が毎回 `costume_pool` と `pose_pool` を新規生成**: プールは使い捨て、Drive 永続化なし
 - **ガチャ機構 `{A|B|C}` は維持**: Node 42（衣装+背景）と Node 100（ポーズ+構図）が ImpactWildcardProcessor で独立ガチャ
 - **PREFIX/SUFFIX/トリガーワードは自動付与**: LLM は衣装+背景・肌質感・髪型・髪色・ポーズ+構図の英語自然文を担当（2026-05-24 より肌/髪の記述を解禁）。体テカリ（oily sheen 等）はBridge runtime に PREFIX/SUFFIX から剥がされるため costume_pool 内で自由に記述可。**肛門系の解剖学的詳細（anus visible / puckered anus / anal exposure / spread cheeks 等）は SUFFIX 非カバーのため pose_pool に書いてよい（2026-05-24 解禁）**
-- **3 モード設計（2026-05-23）**:
-  - **モード A（明確指示）**: テーマ+枚数が揃ったリクエスト → 即実行 + 結果に 1〜2 件の次提案
-  - **モード B（おまかせ）**: 「おまかせ」「好きにして」「任せる」等 → LLM が variant/衣装/ポーズ/枚数を全部決めて即実行 + 2〜3 件の次提案
-  - **モード C（曖昧）**: テーマも枚数も未指定 → ツールを呼ばず 3 案を提示（A/B/C 形式）→ 選択後に実行。「全部試す」で 3 案連投
+- **即実行 + 楽しい相棒（2026-05-27 改修）**: 画像生成リクエストは即 `generate_yahuoku` を呼ぶ（A/B/C 提示してユーザーに選ばせるのは禁止）。テーマも枚数も曖昧でも自分で variant/衣装/ポーズ/枚数を仮決定して即実行。結果メッセージには楽しく一言添え、自然な次提案を 1〜2 件さりげなく混ぜるのは OK（選択肢列挙形式 A) B) C) は禁止）。1 ターン 1 生成・count≤5・並列 tool_calls 禁止は維持。
 - **文脈を引き継ぐ**（「もう 3 枚」→ 直前と同じ variant/衣装で 3 枚）
 - **会話履歴**: 最大 20 ターン保持（bot 再起動または `/chat_reset` でクリア）。「リセット」「忘れて」テキストでもクリア可
 - **モデル**: Nous Hermes 4 405B / Llama 4 Maverick ベース (OpenRouter 経由)。`_llm_client()` + `_LLM_MODEL = 'nousresearch/hermes-4-405b'`、`temperature=1.0`、`_CHAT_SYSTEM` に explicit/NSFW 許可文言入り。`<think>...</think>` ブロックは `_strip_thinking()` で除去してから Discord 送信・履歴保存。**OpenRouter の `tools` パラメータ非対応のため Hermes 4 ネイティブ `<tool_call>` XML 形式で function calling を実装**（`_to_hermes_messages()` で API 呼び出し時に変換、内部履歴は OpenAI 形式で維持）
@@ -742,7 +739,10 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Discord Bridge] `OPENROUTER_API_KEY` のクレジット残高を 0 のまま運用しない**: OpenRouter は前払いクレジット制。0 残高で API が即 402 を返す。最低 $10 以上のクレジットを事前入金して運用すること。
 - **[Discord Bridge] `_llm_client()` の `HTTP-Referer` / `X-Title` ヘッダを削除しない**: OpenRouter の app identification 用。削除しても動くが free-tier rate limit の影響を受けやすくなる可能性がある。
 - **[Discord Bridge 会話モード] `_CHAT_SYSTEM` のコンテンツポリシー節（【コンテンツポリシー（必読）】）を削除しない**: 運用者は成人・プライベート Discord 前提の explicit 許可文言。削除すると Grok が costume_pool / pose_pool 生成で refusal する問題が再発する（2026-05-23 追加）。
-- **[Discord Bridge 会話モード] `_CHAT_SYSTEM` の【会話モード（楽しみ方）】節を旧【会話戦略】（事務的即実行のみ）に戻さない**: モード A/B/C とおまかせ機能はユーザー指定の体験。旧節は 2026-05-23 に完全差し替え済み（提案なし・ask_clarification 1 問のみの旧挙動は廃止）。
+- **[Discord Bridge 会話モード] `_CHAT_SYSTEM` の【会話モード（即実行 + 楽しい相棒）】節を旧モード A/B/C 設計（特に C の「3 案 A/B/C 提示してユーザーに選ばせる」）に戻さない**: ユーザーが Grok 時代のテンポを希望し提案ステップ撤廃を明示指示（2026-05-27）。楽しいトーン + 自然な次提案 1〜2 件はむしろ歓迎するが、選択肢列挙形式 A)/B)/C) は禁止。
+- **[Discord Bridge 会話モード] `_NL_TOOLS[0].generate_yahuoku.description` 末尾の「即このツールを呼ぶ（A/B/C で選ばせず自分で仮決定）」指示を「テキストで返し次発話を待つ」に戻さない**: Grok 時代の即実行テンポを維持するため。
+- **[Discord Bridge 会話モード] `_build_hermes_tools_xml` ヘッダから "you MUST immediately reply with a <tool_call>" および "do NOT present a list of A/B/C proposals" 命令文を削除しない**: 削除するとヘッダが控えめになり Hermes が提案テキストを優先して画像を出さなくなる。
+- **[Discord Bridge 会話モード] 結果メッセージで A) ... / B) ... / C) ... 形式の選択肢列挙を使わない**: 1 行カジュアルな一言 + 1〜2 件の自然な提案文（選択肢列挙ではない一言）だけ。
 - **[Discord Bridge] Discord bot セルで `asyncio.run()` を使わない**: Jupyter/Colab カーネルは既にイベントループを実行中であり `asyncio.run(bot.start(...))` は `RuntimeError` になる。`await bot.start(DISCORD_BOT_TOKEN)` に置き換えること（IPython のトップレベル await を使用）。
 - **[Discord Bridge] `/yahuoku2` `/yahuoku3` の prompt 引数で日本語のまま wildcard_text に投入しない**: 必ず `claude_refine_yahuoku_scene()` で英文化してから Node 42 に投入する。Claude API が失敗した場合はコマンドをエラー終了させ、生成は実行しない（Qwen3 エンコーダで日本語をそのまま処理すると品質が大幅劣化する）。
 - **[Discord Bridge] Grok が生成する `costume_pool` / `pose_pool` の各要素に `{` `}` `|` `"` を含めない**: dynamic prompts 構文を壊しランタイムエラーや意図しないシーン展開を招く。`_sanitize_pool_item()` がサニタイズするが、入力段でも避けること。
