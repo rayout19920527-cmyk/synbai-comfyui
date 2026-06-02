@@ -22,6 +22,7 @@ Google Colab 上で ComfyUI を起動し、ブラウザから使えるように�
 | `synbai_discord_bridge.ipynb` | **Discord 経由スマホ運用**（Z-Image Turbo、yahuoku2/3） | Discord で画像生成したいとき | T4/L4 |
 | `synbai_discord_bridge_hidream.ipynb` | **Discord 経由スマホ運用**（HiDream-I1 Dev FP8、LoRA 対応） | Discord で HiDream 生成したいとき | **L4 専用** |
 | `synbai_discord_bridge_video.ipynb` | **Discord 経由スマホ運用**（Wan 2.2 I2V 動画生成、Single / Chain / FLF） | Discord で動画生成したいとき | **L4 専用** |
+| `synbai_hidream_lora_train.ipynb` | **HiDream 顔 LoRA 学習**（diffusion-pipe、独立ノート） | 顔 LoRA を作りたいとき | **L4 専用（24GB）** |
 
 **実行順 (Z-Image Turbo)**: 初回は setup → 以降は使用ノートのみ。
 **実行順 (Video Studio)**: 初回は `synbai_video_studio_setup.ipynb` → 以降は `synbai_video_studio.ipynb` のみ。
@@ -266,6 +267,7 @@ project_root/
 ├── synbai_discord_bridge.ipynb            # Discord Bridge — Z-Image Turbo スマホ運用（既存ノートと排他）
 ├── synbai_discord_bridge_hidream.ipynb    # Discord Bridge — HiDream Studio スマホ運用（既存ノートと排他）
 ├── synbai_discord_bridge_video.ipynb      # Discord Bridge — Video Studio スマホ運用（既存ノートと排他）
+├── synbai_hidream_lora_train.ipynb        # HiDream 顔 LoRA 学習（diffusion-pipe、独立ノート、L4 24GB）
 └── README.md                              # (任意) 利用者向けの使い方
 ```
 
@@ -350,8 +352,8 @@ project_root/
 | 1 | Code | **設定**: `DRIVE_KIND` / `PROJECT_DIR="SYNBAI_ComfyUI"`（Z-Image Turbo と共有）/ `COMFY_PORT=8188` / `ENABLE_TUNNEL=False` / `ENABLE_CLAUDE_REFINE=True` / Colab Secrets 読み込み（`DISCORD_BOT_TOKEN` / `DISCORD_CHANNEL_IDS`（カンマ区切り複数可） / `DISCORD_GUILD_ID` / `ANTHROPIC_API_KEY`）+ **`MOSAIC_CONFIG`** dict（yolo_models: Pussy.pt + Penis.pt / yolo_conf / yolo_device=cpu / blur_kernel_ratio 等 16 キー固定） |
 | 2 | Code | GPU 確認 + Drive マウント + **bundle 存在チェック**（`comfyui_bundle.tar.zst` を再利用、未発見なら setup ノート実行案内）+ bundle 展開 + **uv pip install**（ComfyUI 依存 + `discord.py` + `anthropic` + `google-api-python-client`）+ モデル copy（parallel 2）+ Drive API 認証 |
 | 3 | Code | ComfyUI **非ブロッキング** Popen 起動（`comfy_proc` を globals に保持、`.wait()` しない）+ `_wait_port` 待機 + オプションで cloudflared（`ENABLE_TUNNEL=True` 時） |
-| 4 | Code | **WF テンプレート**: `_load_wildcard_texts(variant)` で yahuoku2/3.json の Node 42/100 を runtime 読み込み + `_extract_prefix` / `_extract_suffix` / `_strip_skin_tokens` / `_inject_trigger` / `_sanitize_pool_item` + **`_make_yahuoku_wf(variant, costume: str, pose: str)`**（1 枚 1 抽選結果方式: `generate_yahuoku` 側で `random.choice` 済みの単一文字列を受け取り WF を組み立て。`{A|B|C}` ガチャ構文は廃止）で API 形式 dict を構築（LoRA チェーン: `UNETLoader(16)→33→46→61(AuraFlow)→3(KSampler)→8(VAEDecode)` + **Detailer 二段**: Pass2 `70(UltralyticsDetectorProvider face_yolov8m.pt)→71(FaceDetailer, denoise=0.45)` + Pass3 `72(UltralyticsDetectorProvider person_yolov8m-seg.pt)→73(SegmDetectorSEGS)→76(crotch CLIPTextEncode)→77(DetailerForEachDebug, guide_size=256, denoise=0.5)` → `43(SaveImage [77,0])`。解像度 **1024×1536**、Node 46 強度 **0.5/0.5**）。末尾に LoRA（3件）+ **YOLO ファイル存在チェック**（`bbox/face_yolov8m.pt` / `segm/person_yolov8m-seg.pt`）→ 不在なら ⚠️ 警告 |
-| 5 | Code | **ヘルパー定義**: `_submit_workflow` / `_wait_for_completion_images` / **`generate_yahuoku`**（1 枚ごとに `random.choice` して `costume_used`/`pose_used` を結果 dict に記録）/ `_drive_share_link` + `_lora_overrides_by_channel` チャンネル別 dict。**+ `_pending_images` 短 ID 管理**（`_register_image` / `_resolve_image` / `_toggle_selection` / `_clear_selection` / `_get_selection` / `_get_pending_in_channel`）**+ ステータスメッセージ**（`_render_status` / `_ensure_status_message` / `_refresh_status`）**+ YOLO+GrabCut+ガウスぼかし**（`_yolo_get_models` / `_yolo_detect_genitals` / `_grabcut_mask_in_bbox` / `_apply_gaussian_blur` / `_build_mosaic_image` / `_build_preview_image` / `_save_selected` / `_delete_image_safely`）**+ 一括処理**（`_bulk_mosaic` / `_bulk_save` / `_bulk_delete`）。**Hermes 4 会話エンジン (OpenRouter, ネイティブ形式)**: `_LLM_MODEL='nousresearch/hermes-4-405b'` / `_llm_client()` / `_strip_thinking()` / `_NL_TOOLS`（**12 ツール**: 既存 6 + `select_matching` / `clear_selection` / `show_selection` / `bulk_mosaic` / `bulk_save` / `bulk_delete`）/ **`_build_hermes_tools_xml` / `_TOOLS_XML` / `_TOOL_CALL_RE` / `_parse_hermes_tool_calls` / `_strip_tool_calls` / `_to_hermes_messages`**（Hermes 4 ネイティブ `<tool_call>` XML 形式ヘルパー群）/ `_CHAT_SYSTEM`（【画像選択モード】節追記）/ `_prune_history(history)` / `_execute_tool`（新 6 ツール対応）/ `chat_turn`（`tools=` パラメータ不使用・`_to_hermes_messages()` 変換・`_parse_hermes_tool_calls()` でレスポンス解析） |
+| 4 | Code | **WF テンプレート**: `_load_wildcard_texts` / `_extract_prefix/suffix` / `_strip_skin_tokens` / `_inject_trigger` / `_sanitize_pool_item` + **`PROMPT_TUNING`** dict（`lora33/46_strength` / `shift` / `prefix_mode='lean'` / `suffix_mode='costume_safe'` / `skin_realism=True` / `anatomy_anchor=True`）+ `_LEAN_PREFIX_BODY` / `_SCENE_SUBJECTS`（scene_type 別主語 dict: solo/pov/oral/sex）/ `_SUFFIX_COSTUME_SAFE` / `_SUFFIX_MINIMAL` / `_SUFFIX_POV` / `_SUFFIX_ORAL` / `_SUFFIX_SEX` / `_REALISM_SKIN_CLAUSE` / `_ANATOMY_CLAUSE` + **`_make_yahuoku_wf(variant, costume, pose, *, tuning=None, scene_type='solo')`**（scene_type=solo/pov/oral/sex。pov/oral/sex は PREFIX の「alone in frame」除去・scene 専用 SUFFIX 使用。anatomy_anchor で Node42 末尾に解剖学的正確性アンカーを付与）。チューニングは `PROMPT_TUNING` 書き換え → cell4→5 再実行で即反映 |
+| 5 | Code | **ヘルパー定義**: `_submit_workflow` / `_wait_for_completion_images` / **`generate_yahuoku(variant, count, costume_pool, pose_pool, channel_id=0, scene_type='solo')`**（scene_type を `_make_yahuoku_wf` に伝播）/ **`ab_test_yahuoku`**（A/B 比較）/ **`_good_examples`** + **`add_good_example`** + **`_load/save_learned_examples`**（学習能力: 成功例を Drive に永続化し次回生成時に system injection）/ **`analyze_reference_image(image_bytes, media_type)`**（Claude claude-haiku-4-5 Vision で参照画像を分析し costume/pose/scene_type を抽出）/ `_drive_share_link` + 各種ヘルパー群。**Hermes 4 会話エンジン**: `_CHAT_SYSTEM`（【性行為構図 scene_type】/【表情・感情表現】/【体型バリエーション】/【アングル・構図】/【日本の日常背景】/【自律提案の判断指針】/【売れ筋ガイド】を追記）/ `_NL_TOOLS`（generate_yahuoku に `scene_type` enum 追加、計 13 ツール想定）/ `chat_turn`（学習例 `_learn_inject` を extra_system に動的挿入）|
 | 6 | Code | **診断セル**（オプション実行）: ComfyUI プロセス確認・ポート疎通・ログ末尾・WF 疎通テスト |
 | 7 | Code | **Discord bot ブロック実行**: **`_reply_results`**（`_register_image` で sid 発行 → `ImageActionView(sid)` ボタン付き送信 → `_ensure_status_message`/`_refresh_status`）+ **`ImageActionView`**（⬜選択/🔍検査 の 2 ボタン、`timeout=None`、`custom_id` = `synbai:toggle:{sid}` / `synbai:inspect:{sid}`）+ **`BulkDeleteConfirmView`**（一括削除二段階確認、owner_id チェック、timeout=30）+ スラッシュコマンド **11** 個登録（既存 5: `/lora_set` `/lora_reset` `/queue` `/cancel` `/chat_reset` + 新規 6: `/select_all` `/select_clear` `/select_show` `/bulk_mosaic` `/bulk_save` `/bulk_delete`）+ **`on_message`** + **`on_ready`**（`bot.add_view(ImageActionView())` で View 永続化）+ `await bot.start()` |
 
@@ -360,8 +362,10 @@ project_root/
 `DISCORD_CHANNEL_IDS` に登録されたチャンネルにテキストを投稿するだけで Hermes が意図を解釈して画像を生成する。スラッシュコマンド（11 個）との併用可。**複数チャンネルは会話履歴・LoRA 設定が独立**（チャンネル別 dict で管理）。
 
 - **Hermes が毎回 `costume_pool` と `pose_pool` を新規生成**: プールは使い捨て、Drive 永続化なし
-- **ガチャ機構 `{A|B|C}` は維持**: Node 42（衣装+背景）と Node 100（ポーズ+構図）が ImpactWildcardProcessor で独立ガチャ
-- **PREFIX/SUFFIX/トリガーワードは自動付与**: LLM は衣装+背景・肌質感・髪型・髪色・ポーズ+構図の英語自然文を担当（2026-05-24 より肌/髪の記述を解禁）。体テカリ（oily sheen 等）はBridge runtime に PREFIX/SUFFIX から剥がされるため costume_pool 内で自由に記述可。**肛門系の解剖学的詳細（anus visible / puckered anus / anal exposure / spread cheeks 等）は SUFFIX 非カバーのため pose_pool に書いてよい（2026-05-24 解禁）**
+- **生成方式は 1 枚 1 抽選**: `generate_yahuoku` が `random.choice` で costume_pool/pose_pool から 1 件ずつ選び `_make_yahuoku_wf(variant, costume, pose)` を呼ぶ。`{A|B|C}` ガチャ構文は WF 内に存在しない（撤廃済み）。ImpactWildcardProcessor は `mode='populate'` で単一文字列を受け取るだけ
+- **PREFIX/SUFFIX/トリガーワード/美肌クローズは自動付与**: LLM は衣装+背景・肌質感・髪型・髪色・ポーズ+構図の英語自然文を担当（2026-05-24 より肌/髪の記述を解禁）。体テカリ（oily sheen 等）はBridge runtime に SUFFIX から剥がされるため costume_pool 内で自由に記述可。**肛門系の解剖学的詳細（anus visible / puckered anus / anal exposure / spread cheeks 等）は SUFFIX 非カバーのため pose_pool に書いてよい（2026-05-24 解禁）**。美肌（透明感のある健康的な白肌）は `_REALISM_SKIN_CLAUSE` が Node100 末尾に自動付与—costume_pool に汎用美肌語を重複させない
+- **おまかせ時は【売れ筋ガイド】から構成**: Hermes の `_CHAT_SYSTEM` に市場リサーチ反映の【売れ筋ガイド】ブロックを追加済み。ユーザー明示テーマがなければガイドの衣装・ポーズ・背景から 5+5 で生成。背景は「素材・光の向き・奥行き」を具体描写する
+- **プロンプト追従チューニングは `PROMPT_TUNING` で管理**: LoRA 強度・PREFIX/SUFFIX 種別・美肌クローズの ON/OFF は cell-4 の `PROMPT_TUNING` dict を書き換えて cell4→5 再実行で即反映（bundle 再ビルド不要）。A/B 比較は `ab_test_yahuoku()` で実施（Drive `ヤフオク_ABテスト/` に同一 seed で設定違いを保存）
 - **即実行 + 楽しい相棒（2026-05-27 改修）**: 画像生成リクエストは即 `generate_yahuoku` を呼ぶ（A/B/C 提示してユーザーに選ばせるのは禁止）。テーマも枚数も曖昧でも自分で variant/衣装/ポーズ/枚数を仮決定して即実行。結果メッセージには楽しく一言添え、自然な次提案を 1〜2 件さりげなく混ぜるのは OK（選択肢列挙形式 A) B) C) は禁止）。1 ターン 1 生成・count≤5・並列 tool_calls 禁止は維持。
 - **文脈を引き継ぐ**（「もう 3 枚」→ 直前と同じ variant/衣装で 3 枚）
 - **会話履歴**: 最大 20 ターン保持（bot 再起動または `/chat_reset` でクリア）。「リセット」「忘れて」テキストでもクリア可
@@ -414,11 +418,11 @@ project_root/
 | # | 種類 | 役割 |
 |---|---|---|
 | 0 | Markdown | タイトル・**L4 GPU 専用注意**・既存ノートとの排他注意・Discord Bot セットアップ手順・コマンドリファレンス |
-| 1 | Code | **設定**: `DRIVE_KIND` / `PROJECT_DIR="synbai/hidream"`（HiDream と共有）/ `COMFY_PORT=8188` / `ENABLE_TUNNEL=False` / `ENABLE_CLAUDE_REFINE=True` / Colab Secrets 読み込み |
-| 2 | Code | GPU 確認（L4 チェック）+ Drive マウント + **bundle 存在チェック**（`hidream_bundle.tar.zst` を再利用）+ bundle 展開 + **uv pip install**（ComfyUI 依存 + `discord.py` + `anthropic` + `google-api-python-client`）+ モデル copy（parallel 2）+ LoRA copy + Drive API 認証 |
-| 3 | Code | ComfyUI **非ブロッキング** Popen 起動（`comfy_proc` を globals に保持、`.wait()` しない）+ `_wait_port` + pre-warm + localhost.run SSH トンネル + URL 取得後に完了 |
-| 4 | Code | `WF_HIDREAM_DEV` Python 辞書 + `_build_lora_workflow()` + `_submit_workflow()` + `_wait_for_completion_image()` + `generate_image_discord()`（`_session_loras` 統合）+ `claude_refine_prompt()` + `_drive_share_link()` + `_session_loras = []` |
-| 5 | Code | **Discord bot ブロック実行**: スラッシュコマンド 6 個（`/generate` `/free` `/lora_add` `/lora_clear` `/queue` `/cancel`）+ `await bot.start(DISCORD_BOT_TOKEN)`（Colab idle 切断防止）+ `KeyboardInterrupt` クリーンアップ |
+| 1 | Code | **設定**: `DRIVE_KIND` / `PROJECT_DIR="synbai/hidream"` / `COMFY_PORT=8188` / `ENABLE_TUNNEL=False` / `ENABLE_CLAUDE_REFINE=True` / Colab Secrets 読み込み（`DISCORD_BOT_TOKEN` / `DISCORD_CHANNEL_ID`（単数 int）/ `DISCORD_GUILD_ID` / `ANTHROPIC_API_KEY` / **`OPENROUTER_API_KEY`**（Hermes 会話エンジン用）） |
+| 2 | Code | GPU 確認（L4 チェック）+ Drive マウント + **bundle 存在チェック**（`hidream_bundle.tar.zst` を再利用）+ bundle 展開 + **uv pip install** + モデル copy + LoRA copy + Drive API 認証 |
+| 3 | Code | ComfyUI **非ブロッキング** Popen 起動 + `_wait_port` + pre-warm + localhost.run SSH トンネル |
+| 4 | Code | `WF_HIDREAM_DEV` + `_build_lora_workflow()` + `_submit_workflow()` + `_wait_for_completion_image()` + **`_HIDREAM_SCENE_SUFFIX`**（solo/pov/oral/sex） + **`generate_image_discord(scene_type=)`**（scene_type に応じてプロンプト末尾に suffix 付与）+ `claude_refine_prompt()` + `_drive_share_link()` + `_session_loras = []` + **学習ヘルパー**（`_good_examples` / `add_good_example` / `_load/save_learned_examples` / `_distilled_knowledge` / `distill_learned_examples` / `_format_distilled_for_injection` / `analyze_reference_image_hd`） |
+| 5 | Code | **Hermes インフラ**（`_LLM_MODEL_HD` / `_llm_client_hd` / `_NL_TOOLS_HD`（`generate_hidream(prompt, count, scene_type)`）/ `_CHAT_SYSTEM_HD`（売れ筋ガイド・scene_type・自律提案等）/ `_execute_tool_hd` / `chat_turn_hidream` / `_prune_history_hd` / XML パーサー群）+ **`on_message`** ハンドラー（チャンネル ID 単数 int チェック）+ スラッシュコマンド 9 個（既存 6: `/generate` `/free` `/lora_add` `/lora_clear` `/queue` `/cancel` + 新規 3: `/learn` `/distill` `/ref`）+ `await bot.start()` |
 
 **HiDream Bridge の設計差異（Z-Image Bridge との違い）:**
 - **`hidream_bundle.tar.zst` と Drive モデル（`synbai/hidream/`）を再利用**（HiDream setup ノートが完了済みであること）
@@ -427,8 +431,13 @@ project_root/
 - `/lora_add` でセッション LoRA リスト（`_session_loras`、最大 3 枚）を組み立て、`/generate` 実行時に `_build_lora_workflow()` で動的直列構築
 - プロンプトは自然言語推奨（Z-Image 系プレフィックスを付けない — HiDream Llama-3.1 8B 設計）
 - `/free` の Claude 整形プロンプトは HiDream 向け（instruction prefix なし、自然文スタイル）
+- **NL ツールは `generate_hidream(prompt, count, scene_type)` — costume_pool/pose_pool 分割なし。Hermes が完全な自然文プロンプトを 1 本で生成する**
+- **`DISCORD_CHANNEL_ID` は単数 int** — Z-Image Bridge の plural list とは異なる（`on_message` のチャンネルチェックは `!= DISCORD_CHANNEL_ID`）
+- **学習ヘルパー・蒸留・参照画像** は Z-Image Bridge と同等の仕組み。学習例は `prompt` 1 本で記録（costume/pose 分割なし）
+- **Drive ファイル名**: `hidream_learned_examples.json` / `hidream_distilled_knowledge.json`（Z-Image の `learned_examples.json` / `distilled_knowledge.json` と別ファイル）
+- **日本人顔アンカー**: HiDream-I1 は西洋顔バイアスが強いため、`generate_image_discord` が `_HIDREAM_FACE_ANCHOR`（East Asian facial features 等の強い記述）を prompt **先頭に常時付与**する（`_FORCE_FACE_ANCHOR=True`）。cfg=1.0 で negative は無効なので positive 先頭アンカーが唯一の有効レバー。chat/`/generate`/`/free`/`/ref` 全経路をこの単一チョークポイントでカバー。将来 HiDream ネイティブ顔 LoRA を入手したら `_DEFAULT_FACE_LORA` にファイル名を設定すると常時適用される（`jp_idol_kira` は Lumina2 専用で非互換のため設定不可）
 
-**スラッシュコマンド一覧（HiDream Bridge）:**
+**スラッシュコマンド一覧（HiDream Bridge、計 9 個）:**
 
 | コマンド | 引数 | 動作 |
 |---|---|---|
@@ -438,6 +447,9 @@ project_root/
 | `/lora_clear` | — | セッション LoRA リストをリセット |
 | `/queue` | — | ComfyUI の残キュー数を表示 |
 | `/cancel` | — | キューをクリアして現在の生成を中断 |
+| `/learn note:"..."` | note（省略可） | 直近の生成を成功例として Drive 永続化 |
+| `/distill min_examples:5` | min_examples=5 | 成功例を Claude で分析してパーソナライズルールを蒸留 |
+| `/ref image:画像 count:N` | image（必須）, count=1〜5 | Claude Vision で参照画像分析 → HiDream で再現生成 |
 
 ### Video Studio Discord Bridge ノート (`synbai_discord_bridge_video.ipynb`) のセル構造
 
@@ -469,6 +481,30 @@ project_root/
 | `/flf start:画像 end:画像 prompt:"..." resolution:"..."` | start/end（必須）, prompt, resolution=832x480 | First-Last Frame 補間動画生成 |
 | `/queue` | — | ComfyUI の残キュー数を表示 |
 | `/cancel` | — | キューをクリアして現在の生成を中断 |
+
+### HiDream 顔 LoRA 学習ノート (`synbai_hidream_lora_train.ipynb`) のセル構造
+
+HiDream-I1 の西洋顔バイアスを根本解決する顔 LoRA を作る**独立した学習ノート**（Discord 連携なし）。**Colab L4 24GB 専用**、トレーナーは **diffusion-pipe**（24GB で HiDream 学習できる唯一の現実解。ai-toolkit は 36〜48GB 必須で L4 不可）。
+
+| # | 種類 | 役割 |
+|---|---|---|
+| 0 | Markdown | タイトル・L4 専用・所要時間（数時間）・前提・手順・データセット準備方法・HF トークン |
+| 1 | Code | **設定**: `DRIVE_KIND` / `PROJECT_DIR="synbai/hidream"`（HiDream と共有）/ `DATASET_DIR`（`lora_dataset/`）/ `OUTPUT_LORA_DIR`（`loras/`）/ `TRIGGER_WORD` / `RANK` / `EPOCHS` / `SAVE_EVERY` / `LR` / `RESOLUTION` / `BLOCKS_TO_SWAP` / `LLAMA_4BIT` / `TRANSFORMER_DTYPE='float8'` / `RESUME` / `HIDREAM_REPO` / `LLAMA_REPO` |
+| 2 | Code | GPU 確認（L4）+ Drive マウント + **diffusion-pipe clone**（`--recurse-submodules`）+ deps install + **公式 HiDream example config 探索/表示**（`_HD_EXAMPLE_PATH`） |
+| 3 | Code | **モデル DL**: `HiDream-ai/HiDream-I1-Full`（diffusers）+ `unsloth/Meta-Llama-3.1-8B-Instruct`（ungated）を `MODELS_CACHE` に snapshot_download（既存スキップ、`HF_TOKEN` 任意）。**ComfyUI fp8 ファイルとは別管理** |
+| 4 | Code | **データセット準備**: `DATASET_DIR` の画像に最小キャプション（`{TRIGGER_WORD}, a photo of a Japanese woman`）の `.txt` を生成（既存スキップ）+ dataset.toml 書き出し |
+| 5 | Code | **config 生成**: `_HD_EXAMPLE_PATH` があれば公式 example を `_set()` 正規表現でパス/ハイパラ patch、無ければ内蔵テンプレート。`_CONFIG_PATH` に書き出し |
+| 6 | Code | **学習実行**: `deepspeed --num_gpus=1 train.py --deepspeed --config ... [--resume_from_checkpoint]`。Drive に checkpoint。切断後は `RESUME=True` のまま再実行で再開 |
+| 7 | Code | **エクスポート**: 最新 `.safetensors` を `OUTPUT_LORA_DIR/{TRIGGER_WORD}.safetensors` にコピー + bridge 組み込み手順表示 |
+
+**設計差異・注意:**
+- **diffusion-pipe は ComfyUI fp8 ファイルを使えない** — オリジナル diffusers 形式 + Llama-3.1-8B を別 DL（~35GB+）
+- **L4 24GB はギリギリ** — fp8 + `BLOCKS_TO_SWAP` + activation checkpointing + `LLAMA_4BIT` 必須。OOM 時は `BLOCKS_TO_SWAP`↑ / `RANK`↓ / `RESOLUTION` 768
+- **config はバージョン依存** — 手書きせず clone 時の公式 example を patch。実機で 1 度確認が必要
+- **Colab 切断対策で Drive checkpoint 必須**（`TRAIN_OUTPUT_DIR`、`RESUME=True`）
+- **データセットは同一人物 15〜40 枚**。Z-Image bridge の jp_idol_kira 出力（`/bulk_save`）を使うと Z-Image と顔が一致
+- 完成後は bridge `synbai_discord_bridge_hidream.ipynb` cell-4 の `_DEFAULT_FACE_LORA` に設定（フックは実装済み）
+- **`jp_idol_kira`（Z-Image/Lumina2 用）の流用は不可** — HiDream はアーキが違う
 
 ---
 
@@ -767,7 +803,7 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Discord Bridge] Detailer ノード（Node 70〜77）の SaveImage 配線を `['8', 0]` に戻さない**: SaveImage の入力は `['77', 0]`（DetailerForEachDebug 出力）が正。`['8', 0]` に戻すと Detailer の効果が画像に反映されない。
 - **[Discord Bridge] `_make_yahuoku_wf()` の Pass 3 プロンプト（Node 76 CLIPTextEncode）を Grok の出力に差し替えない**: 股間 Detailer の positive プロンプトは bridge runtime 側でハードコード（Qwen3 指示プレフィックス + 解剖語彙）。Grok の pose_pool を使うと refusal リスクがある。
 - **[Discord Bridge] `_strip_skin_tokens()` のターゲット文字列を勝手に減らさない**: `pale fair skin, ` / `, and smooth uncensored skin` / `natural skin texture, ` / oily sheen 文全体（`Her bare skin glistens...body.`）が除去対象。`yahuoku2.json` / `yahuoku3.json` の PREFIX/SUFFIX からこれらのトークンを除去する場合は `_strip_skin_tokens()` 側も同期して削減すること（多重剥がしは害なしだが意図が混乱する）。逆に PREFIX/SUFFIX に新たな肌固定トークンを追加した場合は `_strip_skin_tokens()` への追記も必要。
-- **[Discord Bridge] ガチャ構文 `{A|B|C}` は必ず維持する**: `_make_yahuoku_wf()` は常に Node 42 wildcard_text = `<PREFIX>{衣装1|衣装2|...}`、Node 100 wildcard_text = `{ポーズ1|ポーズ2|...} <SUFFIX>` の形で投入する。中括弧結合を省略したり単一文字列で直接置換したりしない。
+- **[Discord Bridge] `_make_yahuoku_wf` の生成方式は「1 枚 1 抽選・単一文字列渡し」**：`generate_yahuoku` 側で `random.choice` 済みの単一文字列を受け取り WF を組み立てる（`{A|B|C}` ガチャ構文は撤廃済み。CLAUDE.md 旧記述に混在していたが実コードは 2026-05-27 以前から単一文字列方式）。Node 42/100 の `ImpactWildcardProcessor` には `mode='populate'` で単一文字列を投入し、中括弧ガチャは行わない。
 - **[Discord Bridge] yahuoku2.json / yahuoku3.json の wildcard_text 中身を直接書き戻さない**: 事前プールは撤廃済み。プール内容は毎回チャット経由で Grok が生成する。JSON を手で編集してワイルドカード内容を復活させても `_extract_prefix()` / `_extract_suffix()` が PREFIX/SUFFIX のみを読むため無視されるが、フォーマットを壊して起動失敗する可能性がある。
 - **[Discord Bridge] `_execute_tool` / `cmd_cancel` 内の `requests.post` を素のまま呼ばない**: async コンテキストで同期 HTTP 呼び出しをするとイベントループをブロックし discord.py のハートビートが詰まる。必ず `await asyncio.to_thread(requests.post, ...)` 経由にする（cell-5 は `_asyncio.to_thread`、cell-7 は `asyncio.to_thread`）。
 - **[Discord Bridge] `on_message` の bot 判定を `message.author == bot.user` に戻さない**: 自分自身しか弾けず、別 bot / webhook が `chat_turn` を無限起動する。`if message.author.bot: return` を維持する（2026-05-24 修正）。
@@ -804,6 +840,21 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Discord Bridge] `_NL_TOOLS[0].parameters.count.maximum` を 50 → 5 に戻さない**: 大量生成（30〜50 枚）要望対応（2026-05-28）。`_execute_tool` の `1 <= count <= 50` 検証・`_CHAT_SYSTEM` の `count は 1〜50 の範囲`・`_build_hermes_tools_xml` ヘッダの `max count=50 per call` も同期して維持すること。
 - **[Discord Bridge] `ToggleButton.callback` の ephemeral followup に追加した「💡 選択後はチャットで…」ヒントブロックを削除しない**: 削除すると「画像選択機能してない」体感が再発する。技術的には選択機能は動作しているが、ユーザーが次アクション（モザイク/保存/削除）を知らない UX 問題が核（2026-05-28 設計）。
 - **[Discord Bridge] `_execute_tool.bulk_save` の完了通知から保存先 full path `OUTPUT_BASE/selected/{date}/` を削除しない**: 「振り分けされていない」体感の根本原因はパスが見えていないこと。完了通知に絶対パスを表示することでユーザーが確認できる（2026-05-28 設計）。
+- **[Discord Bridge] `PROMPT_TUNING` の各キーを直接 `_make_yahuoku_wf` 内にハードコードに戻さない**: チューニングは `PROMPT_TUNING` dict 経由でのみ管理し、cell4→5 再実行で即反映できる設計を維持する（bundle 再ビルド不要のメリットを失わない）。
+- **[Discord Bridge] `_SUFFIX_COSTUME_SAFE` / `_SUFFIX_MINIMAL` / `_REALISM_SKIN_CLAUSE` / `_ANATOMY_CLAUSE` / `_SUFFIX_POV` / `_SUFFIX_ORAL` / `_SUFFIX_SEX` を `_strip_skin_tokens` に通さない**: これら定数は Python 直書きのため肌記述・解剖語彙を意図的に残す設計。`_strip_skin_tokens` を通すと除去されて元に戻る。
+- **[Discord Bridge] `_LEAN_PREFIX_BODY` と `_SCENE_SUBJECTS` から variant 3 の `jp_idol_kira,` を削除しない**: 顔 LoRA トリガーワード（既存ルール）。lean モードでも必ず保持する。
+- **[Discord Bridge] `scene_type` は `generate_yahuoku` と `_make_yahuoku_wf` 両方に渡す** — どちらかだけでは機能しない。`_execute_tool` で `params.get('scene_type', 'solo')` を取得して渡す。
+- **[Discord Bridge] `scene_type='solo'` 以外では PREFIX の「alone in frame」が外れる** — ソロ撮影には必ず solo を指定すること。solo 以外でソロ画像が必要な場合は costume_pool/pose_pool で単独被写体を明示する。
+- **[Discord Bridge] `/ref` の `analyze_reference_image` は `asyncio.to_thread` 経由** — Anthropic SDK は同期なので必須。
+- **[Discord Bridge] `_good_examples` はセッション揮発 + Drive 永続化（50 件ローテート）** — 無限増殖防止。`_LEARN_JSON_PATH` は `_init_learn_path()` で `OUTPUT_BASE + '/learned_examples.json'` にセット。`OUTPUT_BASE` が定義されていない場合は空文字列のまま（保存スキップ）。
+- **[Discord Bridge] `/learn` は直近 5 件上限** — 1 コマンドで全履歴を保存させない。
+- **[Discord Bridge] `_learn_inject` を `_CHAT_SYSTEM` 定数に永続追記しない** — chat_turn 内で動的に extra_system に追加する方式を維持（定数汚染防止）。
+- **[Discord Bridge] `/distill` コマンドの蒸留知識は `_distilled_knowledge` dict + Drive 永続化（`distilled_knowledge.json`）**。injection 優先度: 蒸留知識 > 生の成功例 > extra_system の順（`_distill_inject` が `_learn_inject` より先）。
+- **[Discord Bridge] `distill_learned_examples()` の Claude モデルは `claude-haiku-4-5-20251001`**（ANTHROPIC_API_KEY 利用・asyncio.to_thread 経由）。最小 5 件以上の成功例が必要。
+- **[Discord Bridge] 蒸留後も `_good_examples` は削除しない** — 蒸留知識が更新されても元の生データは保持して次回蒸留時に使う。
+- **[Discord Bridge] `PROMPT_TUNING` の `prefix_mode='lean'` を `'json'` に戻す前に A/B で確認する**: `'json'` は長い固定文（≈432 chars）でユーザー content を希釈する元の設計。`lean` のほうが追従が良い場合は `'lean'` を維持する。
+- **[Discord Bridge] `_CHAT_SYSTEM` の【売れ筋ガイド】ブロックを削除しない**: おまかせ時の衣装・ポーズ・背景の引き出し。削除すると Hermes がランダムな平板な衣装/背景を生成しヤフオク売れ筋から外れる（2026-06-01 追加）。
+- **[Discord Bridge] 日本国内で販売する画像は出品前に `/bulk_mosaic` で必ずモザイク処理する**: 刑法175条によりわいせつ部位のモザイク（ガウスぼかし）必須。生成・確認は無加工で行い、出品用ファイルを `/bulk_save` → 手動確認 → モザイク済みを使用する運用。
 - **コード・設定・ワークフローを変更したら必ず CLAUDE.md を同時更新する**: 「実装する際は CLAUDE.md も同時に更新する」はすべての変更に適用される。セル構造・ノード構成・CUSTOM_NODES・既知の制約・してはいけないことなど、変更内容に応じた節を追記・修正する。
 - **変更・修正・追加するたびに全体のエラー/バグを検査し予想される現象を考えてから実施する**: 単発の変更でも (1) 影響範囲の洗い出し、(2) edge case（特殊文字・アポストロフィ・改行・空文字列・Unicode 等）の予想、(3) 既存セル/スクリプトとの相互作用、(4) Colab 実行時の挙動、(5) 同期対象ファイル間の整合性、を必ず確認する。例: `YAHUOKU2_WORKFLOW` を更新する際は「wildcard_text に Python 文字列を壊す文字が含まれていないか」「yahuoku2.json と setup.ipynb 埋め込みの両方で同じ JSON か」「セル4 の他のセクションを破壊していないか」を毎回チェックする。対症療法的な部分修正で先に進めず、根本原因を追って恒久対策を入れる。
 
