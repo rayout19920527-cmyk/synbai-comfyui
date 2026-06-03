@@ -22,7 +22,6 @@ Google Colab 上で ComfyUI を起動し、ブラウザから使えるように�
 | `synbai_discord_bridge.ipynb` | **Discord 経由スマホ運用**（Z-Image Turbo、yahuoku2/3） | Discord で画像生成したいとき | T4/L4 |
 | `synbai_discord_bridge_hidream.ipynb` | **Discord 経由スマホ運用**（HiDream-I1 Dev FP8、LoRA 対応） | Discord で HiDream 生成したいとき | **L4 専用** |
 | `synbai_discord_bridge_video.ipynb` | **Discord 経由スマホ運用**（Wan 2.2 I2V 動画生成、Single / Chain / FLF） | Discord で動画生成したいとき | **L4 専用** |
-| `synbai_hidream_lora_train.ipynb` | **HiDream 顔 LoRA 学習**（diffusion-pipe、独立ノート） | 顔 LoRA を作りたいとき | **L4 専用（24GB）** |
 
 **実行順 (Z-Image Turbo)**: 初回は setup → 以降は使用ノートのみ。
 **実行順 (Video Studio)**: 初回は `synbai_video_studio_setup.ipynb` → 以降は `synbai_video_studio.ipynb` のみ。
@@ -254,6 +253,10 @@ project_root/
 ├── CLAUDE.md                              # このファイル
 ├── synbai_comfyui_setup.ipynb             # Z-Image Turbo セットアップノート（初回・構成変更時）
 ├── synbai_comfyui.ipynb                   # Z-Image Turbo 使用ノート（毎セッション）
+├── z_image_turbo_official.json            # Z-Image 公式最小構成 WF（setup セル4 に埋め込み）
+├── yahuoku2.json                          # 案件用 WF ソース（setup セル4 に埋め込み、26シチュ×13ポーズ）
+├── yahuoku3.json                          # yahuoku2 派生 WF ソース（Node42 のみ差替、_gen_yahuoku3.py で生成）
+├── _gen_yahuoku3.py                       # yahuoku3.json + setup セル4 埋め込みを生成するスクリプト
 ├── synbai_video_studio_setup.ipynb        # Video Studio セットアップノート（初回・構成変更時）
 ├── synbai_video_studio.ipynb              # Video Studio 使用ノート（動画生成時、毎セッション）
 ├── synbai_video_workflow_a14b.json        # A14B GGUF 二段サンプリングワークフロー
@@ -266,9 +269,7 @@ project_root/
 ├── synbai_hidream_lora.json               # HiDream LoRA 3 段直列 WF（UI 参照用、bundle に同梱）
 ├── synbai_discord_bridge.ipynb            # Discord Bridge — Z-Image Turbo スマホ運用（既存ノートと排他）
 ├── synbai_discord_bridge_hidream.ipynb    # Discord Bridge — HiDream Studio スマホ運用（既存ノートと排他）
-├── synbai_discord_bridge_video.ipynb      # Discord Bridge — Video Studio スマホ運用（既存ノートと排他）
-├── synbai_hidream_lora_train.ipynb        # HiDream 顔 LoRA 学習（diffusion-pipe、独立ノート、L4 24GB）
-└── README.md                              # (任意) 利用者向けの使い方
+└── synbai_discord_bridge_video.ipynb      # Discord Bridge — Video Studio スマホ運用（既存ノートと排他）
 ```
 
 ### セットアップノート (`synbai_comfyui_setup.ipynb`) のセル構造
@@ -481,30 +482,6 @@ project_root/
 | `/flf start:画像 end:画像 prompt:"..." resolution:"..."` | start/end（必須）, prompt, resolution=832x480 | First-Last Frame 補間動画生成 |
 | `/queue` | — | ComfyUI の残キュー数を表示 |
 | `/cancel` | — | キューをクリアして現在の生成を中断 |
-
-### HiDream 顔 LoRA 学習ノート (`synbai_hidream_lora_train.ipynb`) のセル構造
-
-HiDream-I1 の西洋顔バイアスを根本解決する顔 LoRA を作る**独立した学習ノート**（Discord 連携なし）。**Colab L4 24GB 専用**、トレーナーは **diffusion-pipe**（24GB で HiDream 学習できる唯一の現実解。ai-toolkit は 36〜48GB 必須で L4 不可）。
-
-| # | 種類 | 役割 |
-|---|---|---|
-| 0 | Markdown | タイトル・L4 専用・所要時間（数時間）・前提・手順・データセット準備方法・HF トークン |
-| 1 | Code | **設定**: `DRIVE_KIND` / `PROJECT_DIR="synbai/hidream"`（HiDream と共有）/ `DATASET_DIR`（`lora_dataset/`）/ `OUTPUT_LORA_DIR`（`loras/`）/ `TRIGGER_WORD` / `RANK` / `EPOCHS` / `SAVE_EVERY` / `LR` / `RESOLUTION` / `BLOCKS_TO_SWAP` / `LLAMA_4BIT` / `TRANSFORMER_DTYPE='float8'` / `RESUME` / `HIDREAM_REPO` / `LLAMA_REPO` |
-| 2 | Code | GPU 確認（L4）+ Drive マウント + **diffusion-pipe clone**（`--recurse-submodules`）+ deps install + **公式 HiDream example config 探索/表示**（`_HD_EXAMPLE_PATH`） |
-| 3 | Code | **モデル DL**: `HiDream-ai/HiDream-I1-Full`（diffusers）+ `unsloth/Meta-Llama-3.1-8B-Instruct`（ungated）を `MODELS_CACHE` に snapshot_download（既存スキップ、`HF_TOKEN` 任意）。**ComfyUI fp8 ファイルとは別管理** |
-| 4 | Code | **データセット準備**: `DATASET_DIR` の画像に最小キャプション（`{TRIGGER_WORD}, a photo of a Japanese woman`）の `.txt` を生成（既存スキップ）+ dataset.toml 書き出し |
-| 5 | Code | **config 生成**: `_HD_EXAMPLE_PATH` があれば公式 example を `_set()` 正規表現でパス/ハイパラ patch、無ければ内蔵テンプレート。`_CONFIG_PATH` に書き出し |
-| 6 | Code | **学習実行**: `deepspeed --num_gpus=1 train.py --deepspeed --config ... [--resume_from_checkpoint]`。Drive に checkpoint。切断後は `RESUME=True` のまま再実行で再開 |
-| 7 | Code | **エクスポート**: 最新 `.safetensors` を `OUTPUT_LORA_DIR/{TRIGGER_WORD}.safetensors` にコピー + bridge 組み込み手順表示 |
-
-**設計差異・注意:**
-- **diffusion-pipe は ComfyUI fp8 ファイルを使えない** — オリジナル diffusers 形式 + Llama-3.1-8B を別 DL（~35GB+）
-- **L4 24GB はギリギリ** — fp8 + `BLOCKS_TO_SWAP` + activation checkpointing + `LLAMA_4BIT` 必須。OOM 時は `BLOCKS_TO_SWAP`↑ / `RANK`↓ / `RESOLUTION` 768
-- **config はバージョン依存** — 手書きせず clone 時の公式 example を patch。実機で 1 度確認が必要
-- **Colab 切断対策で Drive checkpoint 必須**（`TRAIN_OUTPUT_DIR`、`RESUME=True`）
-- **データセットは同一人物 15〜40 枚**。Z-Image bridge の jp_idol_kira 出力（`/bulk_save`）を使うと Z-Image と顔が一致
-- 完成後は bridge `synbai_discord_bridge_hidream.ipynb` cell-4 の `_DEFAULT_FACE_LORA` に設定（フックは実装済み）
-- **`jp_idol_kira`（Z-Image/Lumina2 用）の流用は不可** — HiDream はアーキが違う
 
 ---
 
