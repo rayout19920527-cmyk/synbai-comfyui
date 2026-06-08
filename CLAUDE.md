@@ -22,6 +22,8 @@ Google Colab 上で ComfyUI を起動し、ブラウザから使えるように�
 | `synbai_discord_bridge.ipynb` | **Discord 経由スマホ運用**（Z-Image Turbo、yahuoku2/3） | Discord で画像生成したいとき | T4/L4 |
 | `synbai_discord_bridge_hidream.ipynb` | **Discord 経由スマホ運用**（HiDream-I1 Dev FP8、LoRA 対応） | Discord で HiDream 生成したいとき | **L4 専用** |
 | `synbai_discord_bridge_video.ipynb` | **Discord 経由スマホ運用**（Wan 2.2 I2V 動画生成、Single / Chain / FLF） | Discord で動画生成したいとき | **L4 専用** |
+| `synbai_video_hybrid_setup.ipynb` | Hybrid Video setup (Wan 2.2 guide + LTX2.3-10Eros GGUF) | initial setup / config changes | **L4 only** |
+| `synbai_discord_bridge_hybrid_video.ipynb` | **Discord bridge** for Hybrid Video (`/hybrid` + Hermes natural chat) | hybrid video verification from Discord | **L4 only** |
 
 **実行順 (Z-Image Turbo)**: 初回は setup → 以降は使用ノートのみ。
 **実行順 (Video Studio)**: 初回は `synbai_video_studio_setup.ipynb` → 以降は `synbai_video_studio.ipynb` のみ。
@@ -29,7 +31,7 @@ Google Colab 上で ComfyUI を起動し、ブラウザから使えるように�
 **実行順 (Discord Bridge Z-Image)**: Z-Image Turbo の setup が完了済みであること → `synbai_discord_bridge.ipynb` を実行。
 **実行順 (Discord Bridge HiDream)**: HiDream の setup が完了済みであること → `synbai_discord_bridge_hidream.ipynb` を実行。
 **実行順 (Discord Bridge Video)**: Video Studio の setup が完了済みであること → `synbai_discord_bridge_video.ipynb` を実行。
-**排他注意**: Z-Image Turbo / Video Studio / HiDream / Discord Bridge (Z-Image) / Discord Bridge (HiDream) / Discord Bridge (Video) はすべて ComfyUI が 8188 ポートを占有するため同時起動不可。これらのノートは同時に 1 本のみ起動すること。
+**排他注意**: Z-Image Turbo / Video Studio / HiDream / Discord Bridge (Z-Image) / Discord Bridge (HiDream) / Discord Bridge (Video) / Discord Bridge (Hybrid Video) はすべて ComfyUI が 8188 ポートを占有するため同時起動不可。これらのノートは同時に 1 本のみ起動すること。
 
 ### 設計原則
 
@@ -136,6 +138,48 @@ Video Studio (`synbai_video_studio.ipynb`) 固有の技術スタック:
 | Drive 保存先 | `synbai/video_studio/` (Z-Image の `SYNBAI_ComfyUI/` とは別ツリー) |
 
 **ComfyUI-WanVideoWrapper (Kijai) の位置づけ**: カスタムノードとしてインストールするが、現在の 3 モードはすべて ComfyUI native ノードを使用。Kijai ラッパーは将来の BlockSwap / LoRA 適用のために同居させるのみ。
+
+### Hybrid Video (Wan 2.2 x LTX2.3)
+
+Hybrid Video (`synbai_video_hybrid_setup.ipynb` / `synbai_discord_bridge_hybrid_video.ipynb`) is a separate validation stack. It does not modify Video Studio behavior.
+
+| Item | Design |
+|---|---|
+| Runtime | Google Colab **A100 40GB 推奨**（`QUALITY_PROFILE="a100"`）または L4 24GB（`QUALITY_PROFILE="l4"`）。GPU チェックは VRAM ベース（≥39GB=A100 ◎ / ≥22GB=L4 最低ライン / <22GB=OOM 警告） |
+| 品質プロファイル | `QUALITY_PROFILE`（cell 1、setup/bridge 同値）。`"a100"` = **LTX 10Eros Q8_0 GGUF (22.8GB, bf16 相当)** + **gemma fp8 `gemma_3_12B_it_fp8_scaled.safetensors` (13.2GB)**。`"l4"` = LTX Q5_K_M (16GB) + gemma fp4 (9.45GB)。`DEFAULT_LTX_QUANT` / `GEMMA_ENCODER_FILE` がプロファイルから導出され、MODELS の `enabled` も `(QUALITY_PROFILE=="a100"/"l4")` で切替（プロファイルの分だけ DL）。**bf16 は不可**: LTX2.3 は 22B、bf16 は ~42GB で A100 40GB にも収まらないため Q8_0 が実用最高品質 |
+| Goal | Reproduce a practical Wan2.2 + LTX2.3 hybrid flow from the X reference screenshots in a Discord-operated notebook |
+| Discord operation | `/hybrid image audio prompt duration_sec resolution seed wan_strength ltx_quant face_lora face_lora_strength identity_source`; normal messages are also supported when `OPENROUTER_API_KEY` is set |
+| Input | Discord image attachment + audio attachment + prompt; natural chat reuses the latest image/audio attachments remembered per channel |
+| UI access | Cell 3 starts localhost.run by default and prints `ComfyUI debug URL: https://*.lhr.life`; no Discord `/ui` command is added |
+| Discord channel secret | Accepts `DISCORD_CHANNEL_ID` or existing `DISCORD_CHANNEL_IDS`; when multiple IDs are provided all are enabled and `DISCORD_CHANNEL_ID` remains the first ID for compatibility |
+| Architecture | **Single graph** (Wan 2.2 + LTX2.3 in one ComfyUI workflow), not two separate jobs. Wan nodes are injected into the TenStrip LTX UI workflow and the Wan decode output feeds the LTX image-conditioning path. The whole pipeline runs as one `/prompt` submission. |
+| Workflow file | `synbai_hybrid_wan_ltx_single_graph.json` (the TenStrip LTX template with Wan 2.2 nodes injected by setup cell 2) |
+| Workflow persistence | Edited UI workflow is stored at `synbai/video_hybrid/workflows/synbai_hybrid_wan_ltx_single_graph.json`; bridge cell 2 restores Drive first, cell 4 syncs local UI saves back to Drive with archive backup |
+| Wan stage (in-graph) | Wan 2.2 I2V A14B GGUF Q5_K_M High/Low noise injected nodes; `SYNBAI Wan Guide Decode` (`VAEDecode`) output is rewired into LTX node 530 via link 1598 |
+| LTX stage (in-graph) | TenStrip `10Eros_10SNodes_TripleSample_Custom-Audio-Music-Video.json` base, patched for LTX2.3-10Eros GGUF (audio/lipsync final) |
+| Default LTX model | プロファイル依存: a100 → `10Eros_v1-Q8_0.gguf` / l4 → `10Eros_v1-Q5_K_M.gguf`（both `vantagewithai/LTX2.3-10Eros-GGUF`、`LTX_QUANT_FILES` に q8/q5/q4。`/hybrid ltx_quant` で都度選択可、既定 `DEFAULT_LTX_QUANT`） |
+| LTX text encoder | プロファイル依存: a100 → `gemma_3_12B_it_fp8_scaled.safetensors` / l4 → `gemma_3_12B_it_fp4_mixed.safetensors`（`GEMMA_ENCODER_FILE`、`Comfy-Org/ltx-2`）+ `ltx-2.3_text_projection_bf16.safetensors` |
+| LTX VAE | `LTX23_video_vae_bf16.safetensors` + `LTX23_audio_vae_bf16.safetensors` |
+| LTX LoRA | TenStrip distilled LoRA + `ltx23_edit_anything_global_rank128_v1_9000steps_adamw.safetensors` + **OmniNFT RL LoRA** (`Kijai/LTX2.3_comfy` → `loras/LTX-2.3-OmniNFT-RL-Lora_bf16.safetensors`, comfy name `ltx23/...`, default strength `0.65`, `OMNINFT_LORA_ENABLED=True`); optional LTX-compatible face LoRA from `loras/ltx23/face/` |
+| Conversational LLM (Hermes) | 会話制御 = **Hermes 4 405B** via OpenRouter (`VIDEO_LLM_MODEL = _get_secret_optional("VIDEO_LLM_MODEL", "nousresearch/hermes-4-405b")`, secret 上書き可)。ネイティブ `<tool_call>` XML、ツール = `generate_hybrid_video` / `set_video_tuning` / `ask_clarification`。1 ターン 1 生成。**フルアダルト方針**（explicit 許可、refusal/置換/警告禁止、未成年・実在人物・非合意暴力のみ拒否） |
+| Claude 補助 (Anthropic) | `claude-haiku-4-5-20251001` で 4 機能: プロンプト整形/翻訳 (`video_refine_prompt` / `/free`)・参照画像分析 (`analyze_reference_image_video` / `/ref`)・代表フレーム Vision QA (`_inspect_video_frame`、生成後フックで通知)・学習/蒸留 (`add_video_good_example` / `distill_video_examples` / `/learn` `/distill`)。`ANTHROPIC_API_KEY` 未設定なら graceful degrade |
+| 数値チューニング (3 層) | `VIDEO_TUNING` dict (cell 1 既定値) + `/video_set`・`/video_show`・`/video_reset` (チャンネル別、`_video_tuning_by_channel`/`_get_video_tuning`) + 会話 `set_video_tuning` ツール。露出: Wan サンプラー(`wan_steps`/`wan_cfg`/`wan_sampler`/`wan_scheduler`) / LTX LoRA 強度(`ltx_distilled_1_strength`/`ltx_distilled_2_strength`/`ltx_edit_anything_strength`/`omninft_strength`) / 顔・ID(`face_lora_strength`/`wan_strength`/`identity_source`) / 出力(`crf`/`fps`)。型・範囲は `VIDEO_TUNING_SPEC` で検証し、`_merge_tuning(tuning)` で `generate_hybrid_video → _patch_*` に伝播。再ビルド不要 |
+| UI-to-API conversion | Requires `comfyui-workflow-to-api-converter-endpoint` and its `/workflow/convert` endpoint |
+| Custom nodes | ComfyUI-GGUF, VideoHelperSuite, KJNodes, WanVideoWrapper, LTXVideo, 10S-Comfy-nodes, rgthree, ComfyMath, RES4LYF, workflow converter |
+| Drive tree | `synbai/video_hybrid/` |
+| Outputs | `outputs/ltx_audio/` (input audio copy), `outputs/final/` (single-graph final video). `outputs/wan_guides/` is legacy and only written by the unused two-job helpers |
+| Bundle | `video_hybrid_bundle.tar.zst` |
+| ComfyUI path | `/content/synbai_video_hybrid/ComfyUI` |
+
+Design note: the exact X-post graph is not fully recoverable from screenshots alone. The implemented workflow is a reproducible **single-graph Wan-guide → LTX audio-final** design based on public TenStrip 10Eros Custom-Audio workflow assets, with Wan 2.2 I2V nodes injected so guide generation and audio/lipsync run in one graph.
+
+Single-graph link note: in the TenStrip base, link `1598` originally routes `663:0 (ImageResizeKJv2) → 530:0 (ResizeImageMaskNode) IMAGE`. Setup cell 2 injects the Wan node chain ending in `SYNBAI Wan Guide Decode` (`VAEDecode`) and moves link `1598`'s source to that decode node, so the LTX reference-image path consumes the Wan output. At runtime, `wan_strength > 0` keeps link 1598 sourced from the Wan decode; `wan_strength <= 0` reverts it to original source `663` (the raw input image).
+
+Legacy two-job note: `_run_wan_guide()` and `_run_ltx_audio()` (separate Wan-then-LTX jobs) still exist in bridge cell 5 as defined-but-unused helpers. The active path is `generate_hybrid_video() → _run_single_graph_hybrid()`. Do not re-route generation back through the legacy helpers without explicit instruction.
+
+GGUF patching note: the original TenStrip graph uses `CheckpointLoaderSimple`, `LTXAVTextEncoderLoader`, and `LTXVAudioVAELoader` for a bf16 checkpoint path. Bridge cell 5 (`_patch_10eros_ui` / `_patch_single_graph_ui`) rewires those UI graph links to `UnetLoaderGGUF` (node 513), video/audio `VAELoader` (514/515), and `DualCLIPLoader` (516), inserts the OmniNFT/face LoRA chain, then converts the patched UI graph through `/workflow/convert`.
+
+`wan_strength` (single-graph semantics): `> 0` keeps link 1598 sourced from `SYNBAI Wan Guide Decode`, so the LTX reference-image path consumes the Wan-generated guide. `<= 0` reverts link 1598 to original source `663`, passing the raw input image directly to LTX (no Wan guide influence). This is a guide-routing switch, not an LTX denoise strength. `_validate_runtime_single_graph_ui(..., require_wan_link = wan_strength > 0)` enforces the expected wiring per request.
 
 ### VRAM プロファイル
 
@@ -269,7 +313,9 @@ project_root/
 ├── synbai_hidream_lora.json               # HiDream LoRA 3 段直列 WF（UI 参照用、bundle に同梱）
 ├── synbai_discord_bridge.ipynb            # Discord Bridge — Z-Image Turbo スマホ運用（既存ノートと排他）
 ├── synbai_discord_bridge_hidream.ipynb    # Discord Bridge — HiDream Studio スマホ運用（既存ノートと排他）
-└── synbai_discord_bridge_video.ipynb      # Discord Bridge — Video Studio スマホ運用（既存ノートと排他）
+├── synbai_discord_bridge_video.ipynb      # Discord Bridge - Video Studio smartphone workflow (exclusive)
+├── synbai_video_hybrid_setup.ipynb        # Hybrid Video setup (Wan2.2 guide + LTX2.3-10Eros)
+└── synbai_discord_bridge_hybrid_video.ipynb # Discord Bridge - Hybrid Video smartphone workflow (exclusive)
 ```
 
 ### セットアップノート (`synbai_comfyui_setup.ipynb`) のセル構造
@@ -354,7 +400,7 @@ project_root/
 | 2 | Code | GPU 確認 + Drive マウント + **bundle 存在チェック**（`comfyui_bundle.tar.zst` を再利用、未発見なら setup ノート実行案内）+ bundle 展開 + **uv pip install**（ComfyUI 依存 + `discord.py` + `anthropic` + `google-api-python-client` + `pyngrok`）+ モデル copy（parallel 2）+ Drive API 認証 |
 | 3 | Code | ComfyUI **非ブロッキング** Popen 起動（`comfy_proc` を globals に保持、`.wait()` しない）+ `_wait_port` 待機 + オプションで cloudflared（`ENABLE_TUNNEL=True` 時） |
 | 4 | Code | **WF テンプレート**: `_load_wildcard_texts` / `_extract_prefix/suffix` / `_strip_skin_tokens` / `_inject_trigger` / `_sanitize_pool_item` + **`PROMPT_TUNING`** dict（`lora33/46_strength` / `shift` / `prefix_mode='lean'` / `suffix_mode='costume_safe'` / `skin_realism=True` / `anatomy_anchor=True`）+ `_LEAN_PREFIX_BODY` / `_SCENE_SUBJECTS`（scene_type 別主語 dict: solo/pov/oral/sex）/ `_SUFFIX_COSTUME_SAFE` / `_SUFFIX_MINIMAL` / `_SUFFIX_POV` / `_SUFFIX_ORAL` / `_SUFFIX_SEX` / `_REALISM_SKIN_CLAUSE` / `_ANATOMY_CLAUSE` + **`_make_yahuoku_wf(variant, costume, pose, *, tuning=None, scene_type='solo')`**（scene_type=solo/pov/oral/sex。pov/oral/sex は PREFIX の「alone in frame」除去・scene 専用 SUFFIX 使用。anatomy_anchor で Node42 末尾に解剖学的正確性アンカーを付与）。チューニングは `PROMPT_TUNING` 書き換え → cell4→5 再実行で即反映 |
-| 5 | Code | **ヘルパー定義**: `_submit_workflow` / `_wait_for_completion_images` / **`generate_yahuoku(variant, count, costume_pool, pose_pool, channel_id=0, scene_type='solo')`**（scene_type を `_make_yahuoku_wf` に伝播）/ **`ab_test_yahuoku`**（A/B 比較）/ **`_good_examples`** + **`add_good_example`** + **`_load/save_learned_examples`**（学習能力: 成功例を Drive に永続化し次回生成時に system injection）/ **`analyze_reference_image(image_bytes, media_type)`**（Claude claude-haiku-4-5 Vision で参照画像を分析し costume/pose/scene_type を抽出）/ `_drive_share_link` + 各種ヘルパー群。**Hermes 4 会話エンジン**: `_CHAT_SYSTEM`（【性行為構図 scene_type】/【表情・感情表現】/【体型バリエーション】/【アングル・構図】/【日本の日常背景】/【自律提案の判断指針】/【売れ筋ガイド】を追記）/ `_NL_TOOLS`（generate_yahuoku に `scene_type` enum 追加、計 13 ツール想定）/ `chat_turn`（学習例 `_learn_inject` を extra_system に動的挿入）+ **自動検品＆レビュー確定**: `_inspect_one_image`（Claude Vision haiku で体/衣類の破綻判定、拒否/エラー/minor は pass(undecidable)）/ `_inspect_batch`（Semaphore=`qa_concurrency` 並列）/ `_reject_image`（rejected/{date}/ へ move）/ `_save_approved`（approved/{date}/{variant}/ へ copy）/ `_finalize_review`（合格 sid を `_build_mosaic_image`→approved 保存、検出0件/失敗は元画像を保存、サマリ送信）/ `_run_qa` / **`_post_generation_pipeline`**（生成後フック: 検品→reject 退避→`_start_review_session`、検品/レビュー無効・トンネル無し・レビュー進行中は `_reply_results` フォールバック）。`_execute_tool` の generate_yahuoku は `_post_generation_pipeline` 経由に差し替え。新グローバル `_review_sessions` / `_review_token_index` / `_review_tunnel_url`。`generate_yahuoku` の結果 dict に `scene_type` を追加 |
+| 5 | Code | **ヘルパー定義**: `_submit_workflow` / `_wait_for_completion_images` / **`generate_yahuoku(variant, count, costume_pool, pose_pool, channel_id=0, scene_type='solo')`**（scene_type を `_make_yahuoku_wf` に伝播）/ **`ab_test_yahuoku`**（A/B 比較）/ **`_good_examples`** + **`add_good_example`** + **`_load/save_learned_examples`**（学習能力: 成功例を Drive に永続化し次回生成時に system injection）/ **`analyze_reference_image(image_bytes, media_type)`**（Claude claude-haiku-4-5 Vision で参照画像を分析し costume/pose/scene_type を抽出）/ `_drive_share_link` + 各種ヘルパー群。**Hermes 4 会話エンジン**: `_CHAT_SYSTEM`（【性行為構図 scene_type】/【表情・感情表現】/【体型バリエーション】/【アングル・構図】/【日本の日常背景】/【自律提案の判断指針】/【売れ筋ガイド】を追記）/ `_NL_TOOLS`（generate_yahuoku に `scene_type` enum 追加、計 13 ツール想定）/ `chat_turn`（学習例 `_learn_inject` を extra_system に動的挿入）+ **自動検品＆レビュー確定**: `_inspect_one_image`（Claude Vision haiku の JSON カテゴリ判定。`missing_limb` / `cropped_limb` / `finger_defect` / `proportion_defect` かつ `confidence=high` のみ reject。衣装破綻・不確実・拒否/エラーは pass）/ `_inspect_batch`（Semaphore=`qa_concurrency` 並列）/ `_reject_image`（rejected/{date}/ へ move）/ `_save_approved`（approved/{date}/{variant}/ へ copy）/ `_finalize_review`（合格 sid を `_build_mosaic_image`→approved 保存、検出0件/失敗は元画像を保存、サマリ送信）/ `_run_qa` / **`_post_generation_pipeline`**（生成後フック: 検品→reject 退避→`_start_review_session`、検品/レビュー無効・トンネル無し・レビュー進行中は `_reply_results` フォールバック）。`_execute_tool` の generate_yahuoku は `_post_generation_pipeline` 経由に差し替え。新グローバル `_review_sessions` / `_review_token_index` / `_review_tunnel_url`。`generate_yahuoku` の結果 dict に `scene_type` を追加 |
 | 6 | Code | **診断セル**（オプション実行）: ComfyUI プロセス確認・ポート疎通・ログ末尾・WF 疎通テスト |
 | 7 | Code | **Discord bot ブロック実行**: **`_reply_results`**（`_register_image` で sid 発行 → `ImageActionView(sid)` ボタン付き送信 → `_ensure_status_message`/`_refresh_status`）+ **`ImageActionView`**（⬜選択/🔍検査 の 2 ボタン、`timeout=None`、`custom_id` = `synbai:toggle:{sid}` / `synbai:inspect:{sid}`）+ **`BulkDeleteConfirmView`**（一括削除二段階確認、owner_id チェック、timeout=30）+ スラッシュコマンド **16** 個登録（既存 5: `/lora_set` `/lora_reset` `/queue` `/cancel` `/chat_reset` + 選択系 6: `/select_all` `/select_clear` `/select_show` `/bulk_mosaic` `/bulk_save` `/bulk_delete` + 学習/参照 3: `/ref` `/learn` `/distill` + **レビュー 2: `/review_link` `/review_cancel`**）+ **`on_message`** + **`on_ready`**（`bot.add_dynamic_items(ToggleButton, InspectButton)` で View 永続化）+ **スワイプ検品レビュー Web アプリ**（aiohttp: `_REVIEW_HTML` SPA / `_build_review_app` ルート `/r/{token}`・`/queue`・`/img/{sid}`・`/verdict`・`/finalize` / `_start_review_web_server` / `_start_review_tunnel`（**ngrok** `pyngrok` + `NGROK_AUTHTOKEN`、`NGROK_DOMAIN` 設定時は固定ドメインで URL 不変、起動時 `ngrok.kill()`）/ `_review_watchdog`（daemon thread、ngrok 死活監視→自動再接続）/ `_review_thumb`（ローカル JPEG サムネイルキャッシュ）/ `_start_review_session`（survivors 登録→token URL を Discord 投稿）/ `_finalize_review_safe`（finalize を background task で実行）)+ **`await bot.start()` 前に Web サーバ+トンネル起動**（`ENABLE_SWIPE_REVIEW` 時）+ finally で `ngrok.kill()` + `_review_runner.cleanup()` |
 
@@ -404,7 +450,7 @@ project_root/
 
 生成リクエスト（チャット `generate_yahuoku` / `/ref`）が完了すると `_post_generation_pipeline` が自動で次を行う:
 
-1. **自動検品（`ENABLE_AUTO_QA=True`）**: 各画像を Claude Vision (`claude-haiku-4-5-20251001`) に投げ、体の破綻（指の本数・腕脚の形）/ 衣類の破綻を判定。**明確な major 破綻のみ** `outputs/rejected/{date}/` へ `shutil.move` で退避。拒否（コンテンツポリシー）・API エラー・JSON 抽出失敗・`severity=minor` はすべて `pass=True(undecidable)` でレビューへ回す（良画像を誤 reject しない）。並列数は `MOSAIC_CONFIG['qa_concurrency']`（既定 5）。
+1. **自動検品（`ENABLE_AUTO_QA=True`）**: 各画像を Claude Vision (`claude-haiku-4-5-20251001`) に投げ、JSON カテゴリ（`defect_type` / `confidence`）で判定する。`missing_limb` / `cropped_limb` / `finger_defect` / `proportion_defect` かつ `confidence=high` のみ `outputs/rejected/{date}/` へ `shutil.move` で退避。`clothing_only` / `uncertain` / `none` / low-medium confidence / 拒否（コンテンツポリシー）・API エラー・JSON 抽出失敗はすべて `pass=True` でスワイプレビューへ回す。並列数は `MOSAIC_CONFIG['qa_concurrency']`（既定 5）。
 2. **スワイプ手動レビュー（`ENABLE_SWIPE_REVIEW=True`）**: 検品通過分を `_start_review_session` がスワイプ専用 Web アプリ（aiohttp、`REVIEW_PORT=8189`、**ngrok トンネル `*.ngrok-free.app`**、`pyngrok` + `NGROK_AUTHTOKEN`）の URL として Discord に投稿。**localhost.run は無料枠が不安定（URL 失効/未発行・再接続なし）だったため 2026-06-05 に ngrok へ移行**（trycloudflare は anonymous browser 403 のため不可）。スマホブラウザで **右=合格 / 左=不合格 / 上=スキップ**（Tinder 風、ボタンも併設。ngrok 無料枠の警告ページは初回 1 タップ、SPA の fetch は `ngrok-skip-browser-warning` ヘッダで回避）。画像は **`_review_thumb` がローカル `/content/review_cache/{sid}.jpg`（長辺 1080px JPEG）に変換配信**し Drive FUSE 生 PNG の遅さを回避、SPA は 3 枚先読み。セッションは token をパスに埋めた `/r/{token}` でアクセス制御。verdict は 1 件ずつサーバ保存され URL 再オープンで未判定から再開可。`/finalize` は重い処理を background task 化してタイムアウト回避。
 3. **検品後は全自動**: 全判定完了で SPA が `/finalize` を叩き、`_finalize_review` が合格画像を `_build_mosaic_image` でモザイク（検出 0 件の非露出画像・モザイク失敗時は元画像）→ `outputs/approved/{date}/{variant}/` へ保存し、Discord に絶対パス付きサマリを送信。スキップは pending に残し既存の `[⬜選択]` UX で後処理可。
 
@@ -639,6 +685,65 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 
 ---
 
+### Hybrid Video setup notebook (`synbai_video_hybrid_setup.ipynb`)
+
+| # | Type | Role |
+|---|---|---|
+| 0 | Markdown | Purpose, separation from Video Studio, execution sequence |
+| 1 | Code | Settings: `PROJECT_DIR="synbai/video_hybrid"`, `BUNDLE_NAME="video_hybrid_bundle.tar.zst"`, `MODELS` (incl. OmniNFT LoRA), `CUSTOM_NODES`, `LTX_WORKFLOW_URLS`, `OMNINFT_LORA_*` vars, optional face LoRA slot |
+| 2 | Code | GPU check, Drive mount, clone `/content/synbai_video_hybrid/ComfyUI`, clone custom nodes, download the TenStrip LTX template, then **inject Wan 2.2 single-graph nodes** (`_workflow_add_wan_single_graph_nodes`) + rewire link 1598 to `SYNBAI Wan Guide Decode` (`_patch_setup_single_graph_template`). Runs `_validate_setup_single_graph_workflow` (required node/link IDs + link integrity) before (`require_wan_link=False`) and after patch (`require_wan_link=True`). Writes `synbai_hybrid_wan_ltx_single_graph.json` |
+| 3 | Code | Download models into Drive `models_cache/` (incl. OmniNFT LoRA) with model-cache preflight; Q5_K_M is enabled by default, Q4_K_M is declared but disabled |
+| 4 | Code | Build `video_hybrid_bundle.tar.zst`; excludes `ComfyUI/models`, `output`, `input`, `.git`, `__pycache__` |
+
+### Hybrid Video Discord bridge notebook (`synbai_discord_bridge_hybrid_video.ipynb`)
+
+| # | Type | Role |
+|---|---|---|
+| 0 | Markdown | `/hybrid` and natural-message purpose, exclusivity note, cell sequence |
+| 1 | Code | Settings: `PROJECT_DIR="synbai/video_hybrid"`, **`QUALITY_PROFILE` (a100=Q8+fp8 / l4=Q5+fp4) → `DEFAULT_LTX_QUANT` / `GEMMA_ENCODER_FILE`**, `RESOLUTIONS`, `LTX_QUANT_FILES` (q8/q5/q4), `FACE_LORA_DIR`, workflow paths, `CUSTOM_NODES`, repo-aware `MODELS` (profile-conditional `enabled`), **`VIDEO_TUNING` + `VIDEO_TUNING_SPEC`**, `ENABLE_CLAUDE_REFINE` / `ENABLE_VIDEO_QA`, Discord Colab Secrets (`DISCORD_CHANNEL_ID` or `DISCORD_CHANNEL_IDS`), optional `OPENROUTER_API_KEY` (会話 = Hermes 4 既定) + optional `ANTHROPIC_API_KEY` (Claude 4 機能) + optional `VIDEO_LLM_MODEL` |
+| 2 | Code | GPU check, Drive mount, bundle extraction, update ComfyUI core/custom nodes, fatal requirements install, `ComfyUI-LTXVideo` source + import smoke test, Drive-first workflow restore/seed, UI workflow lightweight patch (Q5/FP4/placeholder), uv pip install (`discord.py`, `openai`, `huggingface_hub`, Drive deps), download missing enabled models into Drive cache, copy models into ComfyUI, Drive API auth |
+| 3 | Code | Start ComfyUI with `--enable-cors-header "*"`; strict startup validation via `/system_stats`, `/object_info`, and `/workflow/convert`; default-on localhost.run debug tunnel; prints `ComfyUI debug URL: https://*.lhr.life` in cell output |
+| 4 | Code | `sync_hybrid_workflow_to_drive()` cell: copies the edited local ComfyUI workflow to Drive, archiving the previous Drive workflow first |
+| 5 | Code | Helpers: single-graph Wan-node ensure/configure (`_ensure_wan_single_graph_nodes` / `_configure_single_graph_wan`), TenStrip UI graph patch (`_patch_10eros_ui` / `_patch_single_graph_ui`), `_merge_tuning` (VIDEO_TUNING + channel override を Wan サンプラー/LTX LoRA 強度/crf/fps に配線), OmniNFT + optional LTX face LoRA insertion, `_workflow_to_api`, runtime preflights, `/workflow/convert`, submit/wait (`_wait_for_completion`), audio mux fallback, metadata save, **`_run_single_graph_hybrid()` (active path, `tuning` 伝播)** + `generate_hybrid_video(tuning=)`. **Claude 4 機能**: `video_refine_prompt` / `analyze_reference_image_video` / `_inspect_video_frame` (代表フレーム QA) / 学習蒸留 (`_video_good_examples` / `add_video_good_example` / `distill_video_examples` / `_format_video_distilled_for_injection`)。Legacy `_run_wan_guide()` / `_run_ltx_audio()` defined but unused |
+| 6 | Code | Discord bot: **Hermes 4 会話エンジン** (`chat_turn_v` / `_to_hermes_messages_v` / `_parse_video_tool_calls`(Extra-data 再帰分割) / `_strip_thinking_video` / `_get_history_v`/`_prune_history_v` / 1 ターン 1 生成ガード + hop break)、フルアダルト `_VIDEO_SYSTEM`、ツール 3 種 (`generate_hybrid_video` / `set_video_tuning` / `ask_clarification`)、共通生成+QA フック `_generate_and_reply`、チャンネル別チューニング `_video_tuning_by_channel`/`_get_video_tuning`/`_coerce_tuning_value`。スラッシュ 11 個: `/hybrid /free /ref /learn /distill /chat_reset /video_set /video_reset /video_show /queue /cancel`。`on_message` 4 ガード → `chat_turn_v`。per-channel image/audio attachment cache。`await bot.start()` |
+
+Hybrid output layout:
+- Drive tree: `synbai/video_hybrid/`
+- Model cache: `synbai/video_hybrid/models_cache/`
+- Optional face LoRA cache: `synbai/video_hybrid/models_cache/loras/ltx23/face/`
+- Persistent workflow: `synbai/video_hybrid/workflows/synbai_hybrid_wan_ltx_single_graph.json`
+- Workflow archive: `synbai/video_hybrid/workflows/archive/{timestamp}_synbai_hybrid_wan_ltx_single_graph.json`
+- LTX audio input copy: `synbai/video_hybrid/outputs/ltx_audio/{session_id}/`
+- Final video + metadata: `synbai/video_hybrid/outputs/final/{session_id}/` (filename prefix `final/{session_id}/hybrid`, matched by `expected_prefix` in `_wait_for_completion`; ComfyUI launched with `--output-directory OUTPUT_BASE`)
+- Legacy Wan guide dir `synbai/video_hybrid/outputs/wan_guides/{session_id}/` is only written by the unused two-job helpers
+
+Hybrid guardrails:
+- Do not reuse `video_studio_bundle.tar.zst`; Hybrid uses `video_hybrid_bundle.tar.zst`.
+- If `/workflow/convert` returns 404, rerun hybrid setup cell 2/4, then bridge cell 2/3 so the converter custom node is present and ComfyUI is restarted.
+- If the ComfyUI UI opens but the saved workflow is missing, rerun bridge cell 2 then cell 3. Cell 2 restores Drive workflow first, otherwise seeds it from the local bundle/TenStrip initial workflow; in the UI open Workflows -> Open/Browse and select `synbai_hybrid_wan_ltx_single_graph.json`.
+- Setup cell 2 single-graph preflight (`_validate_setup_single_graph_workflow`) hardcodes required TenStrip node IDs (`528`, `530` `ResizeImageMaskNode`, `644` `LTXAddVideoICLoRAGuide`, `663` `ImageResizeKJv2`) and link IDs (`1418, 1419, 1420, 1423, 1547, 1548, 1598`). If TenStrip republishes the template with different IDs, this preflight fails early — then update the hardcoded ID sets and the link-1598 mapping rather than weakening the check.
+- After editing/saving the workflow in ComfyUI, run bridge cell 4 to persist it to Drive. Cell 4 archives the previous Drive workflow before overwriting.
+- Bridge cell 2 updates ComfyUI core and existing custom-node repos, moves stale/non-git copies aside as `.stale_<timestamp>`, clones missing nodes, treats required dependency install failures as fatal, pins LTXVideo compatibility deps (`kornia==0.6.12`), smoke-tests `ComfyUI-LTXVideo` import registration, and may download missing enabled models from Hugging Face into `models_cache`; Q4 remains disabled unless explicitly enabled.
+- Bridge cell 2 patches the local UI workflow after Drive restore so ComfyUI opens with lightweight Q5/FP4 assets: `10Eros_v1_bf16.safetensors` -> `10Eros_v1-Q5_K_M.gguf`, `gemma_3_12B_it_fp8_e4m3fn*.safetensors` -> `gemma_3_12B_it_fp4_mixed.safetensors`, LoRAs under `ltx23/`, and missing `LoadImage` inputs -> `synbai_placeholder.png`.
+- Bridge cell 2 must reject local UI workflows that still contain legacy heavyweight loader nodes (`CheckpointLoaderSimple`, `LTXVAudioVAELoader`, `LTXAVTextEncoderLoader`, `LTXVVAELoader`) after lightweight patching; otherwise ComfyUI may show errors on Checkpoint/Audio VAE/Audio Text Encoder loaders even though generation-time patching would later replace them.
+- Legacy loader detection must inspect the full node JSON, not only `type`/`title`/`Node name for S&R`; TenStrip workflows can retain old loader names in extra node properties. When coercing a loader node, clear stale `title`, replace `properties` with only the new `Node name for S&R`, then sanitize non-executing metadata strings from legacy loader names to the lightweight loader names before final validation.
+- Bridge cell 2 validates enabled model files after download/copy, including `10Eros_v1-Q5_K_M.gguf` under `ComfyUI/models/unet/`; do not wait for ComfyUI UI errors to discover missing local model files.
+- Do not add the **bf16** LTX path (`10Eros_v1_bf16.safetensors`): LTX2.3 is 22B, bf16 is ~42GB and does NOT fit A100 40GB (needs 48GB). The A100 high-quality path is **Q8_0 GGUF (22.8GB) + gemma fp8 `gemma_3_12B_it_fp8_scaled.safetensors` (13.2GB)** via `QUALITY_PROFILE="a100"` — it reuses the existing GGUF/DualCLIP loaders (no loader fork). The cell-2 lightweight patch and cell-5 runtime patch read `DEFAULT_LTX_QUANT` / `GEMMA_ENCODER_FILE`, not hardcoded q5/fp4.
+- Bridge cell 3 must fail fast if required API node types are missing from `/object_info` or if `/workflow/convert` fails.
+- Bridge cell 3 must kill/restart the hybrid ComfyUI process before validation; otherwise updated custom nodes from cell 2 may not be loaded and `/object_info` can report stale missing nodes.
+- Missing `LTXAddVideoICLoRAGuide`, `LTXICLoRALoaderModelOnly`, `LTXVImgToVideoConditionOnly`, or `STGGuiderAdvanced` means `ComfyUI-LTXVideo` is stale. Re-run bridge cell 2; it must update or fresh-clone `ComfyUI-LTXVideo` before cell 3 validation.
+- If the four LTX nodes are still missing after updating `ComfyUI-LTXVideo`, check Cell 3 diagnostic log lines; latest LTXVideo can import-fail against stale ComfyUI core, so Cell 2 must refresh ComfyUI core before custom-node validation.
+- Requirements failures for required custom nodes must stop in cell 2; do not downgrade them to WARN because missing `diffusers`/`transformers`/`kornia` can hide as `/object_info` node-registration failures later.
+- `ImportError: cannot import name 'pad' from kornia.geometry.transform.pyramid` is a known newer-Kornia breakage for current `ComfyUI-LTXVideo`; bridge/setup cell 2 pins `kornia==0.6.12` after custom-node requirements and before the LTXVideo import smoke test.
+- Cell 2 must run a subprocess import smoke test for `ComfyUI-LTXVideo/__init__.py` and verify `NODE_CLASS_MAPPINGS` contains the required LTX 2.3 nodes before model downloads.
+- When editing notebook cells programmatically, keep Python newline/backslash literals escaped in source text (`\\n`, `\\\\`); otherwise Colab can surface `SyntaxError: unterminated string literal`.
+- Profile-driven downloads: `QUALITY_PROFILE="a100"` enables `ltx_10eros_q8` + `ltx_gemma_fp8`; `"l4"` enables `ltx_10eros_q5` + `ltx_gemma_fp4`. Q4 stays opt-in (`ltx_10eros_q4`). Changing the profile requires rerunning setup cell 3 (download) and bridge cell 2 (copy + UI patch). Keep `QUALITY_PROFILE` / MODELS identical between setup cell 1 and bridge cell 1.
+- LTX `resolution` is mapped to node 529 total megapixels because the TenStrip graph sizes through megapixels, not explicit width/height.
+- LTX final should already include the input audio. `_mux_audio_if_missing()` only muxes the original audio when no audio stream is present.
+- `OPENROUTER_API_KEY` is optional for the Hybrid bridge. Without it, `/hybrid` continues to work and normal text messages reply with a slash-command guidance message.
+- Hybrid natural chat uses Hermes 4 via OpenRouter with XML `<tool_call>` parsing (not Discord slash parsing). ツールは `generate_hybrid_video` / `set_video_tuning` / `ask_clarification` の 3 種。`chat_turn_v` は agentic loop（最大 5 hop）で 1 ターン 1 生成、フルアダルト `_VIDEO_SYSTEM`。Claude の整形/参照/QA/蒸留は会話・スラッシュ両経路から呼ばれる。
+- Natural chat keeps a per-channel latest image/audio cache. Users may upload image/audio first, then send a normal text instruction; `/hybrid` also refreshes that cache.
+
 ## 既知の制約・注意点
 
 - **Z-Image Turbo で画像が真っ黒になる**: CLIPLoader の type が `lumina2` になっているか確認する。デフォルトのままだと失敗する。
@@ -849,14 +954,14 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **[Discord Bridge] `PROMPT_TUNING` の `prefix_mode='lean'` を `'json'` に戻す前に A/B で確認する**: `'json'` は長い固定文（≈432 chars）でユーザー content を希釈する元の設計。`lean` のほうが追従が良い場合は `'lean'` を維持する。
 - **[Discord Bridge] `_CHAT_SYSTEM` の【売れ筋ガイド】ブロックを削除しない**: おまかせ時の衣装・ポーズ・背景の引き出し。削除すると Hermes がランダムな平板な衣装/背景を生成しヤフオク売れ筋から外れる（2026-06-01 追加）。
 - **[Discord Bridge] 日本国内で販売する画像は出品前に `/bulk_mosaic` で必ずモザイク処理する**: 刑法175条によりわいせつ部位のモザイク（ガウスぼかし）必須。生成・確認は無加工で行い、出品用ファイルを `/bulk_save` → 手動確認 → モザイク済みを使用する運用。なお検品パイプラインの `_finalize_review` は合格画像を `approved/` 保存時に自動でモザイクを適用する（検出 0 件の非露出画像は元画像のまま）。
-- **[Discord Bridge 検品] 自動検品の reject は「明確な major 破綻」のみにする**: `_inspect_one_image` は Anthropic の分析拒否・API エラー・JSON 抽出失敗・`severity=minor` をすべて `pass=True(undecidable)` で手動レビューへ回す設計。閾値を厳しくして minor も弾く / undecidable を reject する改変をしない（露骨画像で Vision が拒否したときに良画像を誤って rejected に捨てる事故になる）。`_QA_PROMPT` 冒頭の「QA 目的・構造破綻のみ評価・性的内容は対象外」文言も削除しない（拒否率低減のため）。
+- **[Discord Bridge 検品] 自動検品の reject は high confidence のカテゴリ判定だけにする**: `_inspect_one_image` は `defect_type` / `confidence` を読み、`missing_limb` / `cropped_limb` / `finger_defect` / `proportion_defect` かつ `confidence=high` のみ reject。Anthropic の分析拒否・API エラー・JSON 抽出失敗・`uncertain`・low/medium confidence は手動レビューへ回す（良画像を誤って rejected に捨てる事故を防ぐ）。`_QA_PROMPT` 冒頭の「QA 目的・性的内容は対象外」文言も削除しない（拒否率低減のため）。
 - **[Discord Bridge 検品] reject は `shutil.move`、approved/selected は `copy2`**: rejected は元の `outputs/{date}/` から物理的に外す（レビュー対象から除外）。approved/selected はコピーで原本を残す。混同しない。
 - **[Discord Bridge レビュー] スワイプレビューの token を URL から外さない / 推測可能な固定値にしない**: `_secrets.token_urlsafe` のランダム token が公開トンネル経由のアクセス制御の要。`/r/{token}`・`/img/{sid}` 双方で token 検証する。トンネル URL は公開なので token を弱めると NSFW 画像が第三者に閲覧される。
 - **[Discord Bridge レビュー] レビュー用トンネルは ngrok（`pyngrok` + `NGROK_AUTHTOKEN`、`*.ngrok-free.app`）を使う。cloudflared/trycloudflare には戻さない**: trycloudflare anonymous は全バージョンでブラウザ 403（実機検証済み）。localhost.run も無料枠が不安定（URL 失効/未発行・再接続機構なし）だったため 2026-06-05 に ngrok へ移行。`_start_review_tunnel` は起動時 `ngrok.kill()` で旧セッション掃除（無料枠は同時 1 セッション制限）。`NGROK_AUTHTOKEN` 未設定/接続失敗時は `_review_tunnel_url=''` で `_reply_results` 選択ボタンにフォールバック。`REVIEW_PORT` を `COMFY_PORT`(8188) と衝突させない（既定 8189）。
 - **[Discord Bridge レビュー] URL 超安定化 = 固定ドメイン + ウォッチドッグ（2026-06-05）**: `NGROK_DOMAIN`（任意）が設定されていれば `_start_review_tunnel` が `ngrok.connect(..., domain=NGROK_DOMAIN)` で**再起動しても同じ URL**。ドメイン接続失敗時はランダムにフォールバック（この分岐を消さない＝タイポ/未予約で起動停止を防ぐ）。`_review_watchdog`（daemon thread、既定 45s 間隔、`get_ngrok_process`/`get_tunnels` で死活監視）が切断時に自動再接続（固定ドメインなら URL 不変で Discord 既存リンクが生き続ける）。**`finally` では `ngrok.kill()` の前に `_review_watchdog_stop = True` を立てる順序を崩さない**（崩すと watchdog が終了処理中に ngrok を蘇生させる）。watchdog は `is_alive()` で多重起動を防止。**Colab セッション自体の 12〜24h 切断は ngrok では解決不能**（真の 24/7 は RunPod/VPS 等の常時起動ホスト移行が将来の選択肢）。
 - **[Discord Bridge レビュー] ngrok 無料枠の警告ページ対策（SPA fetch の `ngrok-skip-browser-warning` ヘッダ）を外さない**: 外すと `/queue` `/verdict` `/finalize` が警告 HTML を受け取り JSON パースが壊れる。ブラウザのページ初回アクセスは「Visit Site」を 1 回タップ（cookie 後は `<img>` も素通り）。
 - **[Discord Bridge レビュー] 画像は `_review_thumb` でローカル `/content/review_cache/` の JPEG（長辺 1080px）に変換して配信する**: Drive FUSE 上の生 PNG（1〜4MB）を直接配信すると遅い。`_h_img` の `Cache-Control: max-age=3600`（sid 単位で不変）と SPA の 3 枚先読みも維持。
-- **[Discord Bridge 検品] reject は「major 常時 + minor は解剖学系（`_QA_ANATOMY_KW`: finger/hand/limb/proportion 等）のみ」**: 衣類の軽微なシワ等 minor は許容、拒否/エラー/抽出失敗（undecidable）は誤reject防止で pass 据置。手指破綻の取りこぼし低減のため `_QA_PROMPT` は「指/手/四肢の破綻は軽微でも severity を minor 以上に」と明示。手 Detailer は未導入（生成段では未対策、検品で弾く方針）。
+- **[Discord Bridge 検品] 文字列キーワード方式へ戻さない**: `_QA_REJECT_KW` のような issues 文字列一致ではなく、Claude に `defect_type` と `confidence` を返させる。衣装破綻は `clothing_only` として pass、怪しいものは `uncertain` または low/medium confidence として pass。必要なら後段のスワイプレビューで人間が判断する。
 - **[Discord Bridge レビュー] `/finalize` は background task（`_finalize_review_safe`）で実行する**: `_h_finalize` で `await _finalize_review` を直接待つと、合格多数枚（最大 50）のモザイクでトンネル/ブラウザのリクエストタイムアウトを超え SPA がエラー表示になる。`sess['finalizing']` ガード + `asyncio.create_task` で即応答し、完了は Discord サマリで通知する設計を維持。
 - **[Discord Bridge レビュー] スワイプ SPA の `<img onerror=imgErr(this)>` を外さない**: 画像 404 時にプレースホルダ表示でレビューが詰まらないようにするフォールバック。
 - **[Discord Bridge レビュー] レビュー Web サーバは bot と同一イベントループで `await bot.start()` 直前に起動する**: aiohttp `TCPSite` を別スレッド/別プロセスにしない（`_review_sessions`・`_pending_images` を直接共有する設計が壊れる）。finally の `_review_cf_proc` kill と `_review_runner.cleanup()` を削除しない。
@@ -867,6 +972,34 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 - **変更・修正・追加するたびに全体のエラー/バグを検査し予想される現象を考えてから実施する**: 単発の変更でも (1) 影響範囲の洗い出し、(2) edge case（特殊文字・アポストロフィ・改行・空文字列・Unicode 等）の予想、(3) 既存セル/スクリプトとの相互作用、(4) Colab 実行時の挙動、(5) 同期対象ファイル間の整合性、を必ず確認する。例: `YAHUOKU2_WORKFLOW` を更新する際は「wildcard_text に Python 文字列を壊す文字が含まれていないか」「yahuoku2.json と setup.ipynb 埋め込みの両方で同じ JSON か」「セル4 の他のセクションを破壊していないか」を毎回チェックする。対症療法的な部分修正で先に進めず、根本原因を追って恒久対策を入れる。
 
 ---
+
+- **[Hybrid Video] UI graph conversion is mandatory**: TenStrip Custom-Audio-Music-Video is a UI workflow. Do not submit it directly to `/prompt`; patch node IDs first, convert through `/workflow/convert`, then submit the API dict.
+- **[Hybrid Video] Bridge cell 2 must restore the UI workflow Drive-first**: keep Drive-first copy from `workflows/synbai_hybrid_wan_ltx_single_graph.json` to local `ComfyUI/user/default/workflows/`; if Drive copy is absent, seed it from local bundle or TenStrip initial workflow. This preserves user-tuned workflows across Colab sessions.
+- **[Hybrid Video] Keep the single-graph architecture; do not split back into two jobs**: the active path is `generate_hybrid_video() → _run_single_graph_hybrid()` with Wan 2.2 nodes injected into the LTX graph. `_run_wan_guide()` / `_run_ltx_audio()` remain as defined-but-unused legacy helpers — do not re-route generation through them without explicit instruction.
+- **[Hybrid Video] Do not rename or revert the workflow file**: the canonical name is `synbai_hybrid_wan_ltx_single_graph.json`. The old `synbai_hybrid_10eros_custom_audio.json` name is retired; do not reintroduce it (Drive restore, archive, and UI-open all reference the single-graph name).
+- **[Hybrid Video] Do not break the link-1598 rewire contract**: setup bakes link 1598 sourced from `SYNBAI Wan Guide Decode` (validated with `require_wan_link=True`). Runtime re-points it per request: `wan_strength > 0` → Wan decode, `wan_strength <= 0` → original source `663`. `_validate_runtime_single_graph_ui(..., require_wan_link = wan_strength > 0)` must stay consistent with this switch.
+- **[Hybrid Video] Do not disable or weaken the single-graph preflights**: `_validate_setup_single_graph_workflow` (setup), and `_preflight_local_model_files` / `_preflight_vram_hint` / `_validate_runtime_single_graph_ui` / `_preflight_api_node_types` (runtime) catch missing models/nodes/links before submission. If TenStrip changes node/link IDs, fix the hardcoded IDs rather than removing the checks.
+- **[Hybrid Video] OmniNFT LoRA stays in the LTX chain by default**: `OMNINFT_LORA_ENABLED=True`, comfy name `ltx23/LTX-2.3-OmniNFT-RL-Lora_bf16.safetensors`, strength `0.65`. Keep `OMNINFT_LORA_*` identical between setup cell 1 and bridge cell 1; setup MODELS must declare it so it is cached to Drive.
+- **[Hybrid Video] Conversational LLM default is `nousresearch/hermes-4-405b`**: set via `VIDEO_LLM_MODEL = _get_secret_optional("VIDEO_LLM_MODEL", "nousresearch/hermes-4-405b")`. Hermes 4 はフルアダルト explicit のステアリングが実証済み（qwen/OpenAI/Anthropic 系は refusal リスク）。検閲の強いモデルに既定を戻さない。上書きは `VIDEO_LLM_MODEL` secret のみ。OpenRouter は `tools` パラメータ非対応なので必ずネイティブ `<tool_call>` XML を使う（`chat_turn_v` に `tools=` を足さない）。
+- **[Hybrid Video] Bridge cell 4 is the only automatic workflow-save action**: after editing in ComfyUI, run `sync_hybrid_workflow_to_drive()` via cell 4. Do not add Discord `/ui` or auto-save-on-bot-start behavior unless explicitly requested; auto-saving unfinished UI edits can overwrite the known-good Drive workflow.
+- **[Hybrid Video] Dependency checks are strict before generation**: bridge cell 2 updates ComfyUI core and existing custom-node repos, clones missing required custom nodes, fails on required dependency install errors, pins `kornia==0.6.12` for LTXVideo compatibility, patches the local UI workflow to lightweight Q5/FP4/placeholder assets, rejects lingering legacy LTX loader nodes, validates enabled model files under ComfyUI models folders, validates that `ComfyUI-LTXVideo` contains and can import required LTX 2.3 node classes, and downloads missing enabled models into Drive cache. Bridge cell 3 validates `/object_info` and `/workflow/convert` using converted API `class_type` values, not raw UI decoration nodes and includes relevant ComfyUI log lines when node registration is missing.
+- **[Hybrid Video] 品質プロファイル `QUALITY_PROFILE`（2026-06-08）**: `"a100"`（既定）= LTX **Q8_0**(22.8GB, bf16 相当) + gemma **fp8**(13.2GB)、`"l4"` = Q5+fp4。`DEFAULT_LTX_QUANT` / `GEMMA_ENCODER_FILE` がプロファイルから導出され、cell-2 patch・cell-5 runtime patch・`/hybrid` 既定・chat coerce が全てこれを参照する。**bf16 にしない**（22B bf16 ~42GB は A100 40GB に入らない）。gemma fp8 のファイル名は `gemma_3_12B_it_fp8_scaled.safetensors`（`e4m3fn` 無し）— cell-2 の `forbidden` リスト（e4m3fn 付き名）に該当しないので UI patch 検証を通る。e4m3fn 付き fp8 名を `GEMMA_ENCODER_FILE` にしない（forbidden で弾かれる）。`QUALITY_PROFILE` と q8/q5/fp8/fp4 の MODELS `enabled` 条件を setup cell 1 と bridge cell 1 で必ず一致させる。
+- **[Hybrid Video] GPU チェックは VRAM ベース**: cell 2 は `nvidia-smi` の memory.total で判定（≥39GB=A100 ◎ / ≥22GB=L4 最低・OOM 注意 / <22GB=OOM 警告）。「L4 でない＝警告」の旧ロジックに戻さない（A100 が上位なのに警告が出て誤解を招く）。`--highvram` は付けない（単一グラフ全モデル常駐 ~42GB で A100 40GB を超え逆に OOM。ComfyUI 既定の順次 VRAM 管理が最適）。
+- **[Hybrid Video] `ltx_quant` の既定は全経路で `DEFAULT_LTX_QUANT`（`"q5"` ハードコードに戻さない）**: `_generate_and_reply`（cell6）・`generate_hybrid_video`（cell5）の引数既定、`_coerce_chat_gen_args` の無効時フォールバック、cell5 の `(ltx_quant or DEFAULT_LTX_QUANT)` 全てを `DEFAULT_LTX_QUANT` に統一済み（2026-06-08 監査修正）。`"q5"` 既定に戻すと `/free` `/ref` が A100 プロファイルでも q5 で生成してしまう。`VIDEO_TUNING_SPEC['face_lora_strength']` の上限は `generate_hybrid_video` の clamp と揃えて `1.2`（`1.5` に広げない）。
+- **[Hybrid Video] Drive and bundle are separate from Video Studio**: use `synbai/video_hybrid/`, `video_hybrid_bundle.tar.zst`, and `/content/synbai_video_hybrid/ComfyUI`.
+- **[Hybrid Video] Port 8188 is exclusive**: do not run Z-Image, HiDream, Video Studio, and Hybrid Video bridges at the same time.
+- **[Hybrid Video] Discord channel secret fallback**: bridge cell 1 reads `DISCORD_CHANNEL_ID` first, then falls back to `DISCORD_CHANNEL_IDS`. `DISCORD_CHANNEL_IDS` may be comma-separated; `_channel_ok` and `_message_channel_ok` must check membership in `DISCORD_CHANNEL_IDS`, while `DISCORD_CHANNEL_ID` remains the first ID for compatibility.
+- **[Hybrid Video] Exact X workflow is still unconfirmed**: screenshots show the direction (Wan2.2 + LTX2.3-10Eros + 10S nodes), but not a complete node graph. Current implementation is a reproducible public-workflow-based validation stack.
+- **[Hybrid Video] Face LoRA support is LTX-only for now**: `/hybrid face_lora=...` expects an LTX2.3-compatible `.safetensors` under `MODELS_CACHE/loras/ltx23/face/` and inserts it after the existing LTX LoRA chain. Wan2.2 guide generation remains non-LoRA until a compatible graph is confirmed.
+- **[Hybrid Video] Identity locking defaults**: use `face_lora_strength=0.65` initially. For strongest face retention, set `identity_source='original'` and `wan_strength=0.0`; if using `identity_source='wan_frame'`, keep `wan_strength` around `0.0-0.4` and expect more identity drift.
+- **[Hybrid Video] ComfyUI debug URL is cell-output only**: `ENABLE_TUNNEL=True` starts localhost.run in bridge cell 3 and prints `ComfyUI debug URL: https://*.lhr.life`. Do not add Discord `/ui` or automatic Discord URL posting unless explicitly requested.
+- **[Hybrid Video] localhost.run URL extraction stays strict**: keep the URL regex limited to `https://[a-z0-9-]+\.lhr\.life`, strip ANSI escape codes, and keep `--enable-cors-header "*"`; broader localhost.run URL matching can capture non-ComfyUI banner links.
+- **[Hybrid Video] Natural chat never replaces `/hybrid`**: keep slash-command operation as the deterministic fallback. `OPENROUTER_API_KEY` を空にすると会話は無効化され `/hybrid` 等のスラッシュは動き続ける（graceful degrade）。`ANTHROPIC_API_KEY` 未設定でも Claude 4 機能だけ無効化され生成自体は継続する。どちらも hard-raise にしない。
+- **[Hybrid Video] フルアダルト会話 + Claude 補助 + 3 層チューニングは画像 bridge から移植済み（2026-06-08）**: `_VIDEO_SYSTEM` の【コンテンツポリシー】explicit 許可ブロックを削除しない／non-explicit 制約に戻さない。`chat_turn_v` の 1 ターン 1 生成ガード（`_gen_calls >= 1` で `break`）・`_prune_history_v` の孤立 tool_result 一掃・`_parse_video_tool_calls` の `Extra data` 再帰分割・`max_tokens=8192`/`temperature=0.7` を外さない。`on_message` 4 ガード（bot自身・チャンネルID・`/`始まり・空文字）と `message.author.bot` 判定を維持。
+- **[Hybrid Video] 数値ノブのハードコード戻し禁止**: `_configure_single_graph_wan`（Wan サンプラー widgets）と `_patch_10eros_ui`（node 517/518/643 LoRA 強度・OmniNFT・node 542/600 fps・node 597 crf）は `_merge_tuning(tuning)` 由来の値を使う。`tuning` 引数は `generate_hybrid_video → _run_single_graph_hybrid → _patch_single_graph_ui → _patch_10eros_ui/_configure_single_graph_wan` の順に伝播させる（どこか 1 段でも欠かすとチューニングが効かない）。`VIDEO_TUNING_SPEC` の型・範囲検証を経ずに `_video_tuning_by_channel` に書かない。
+- **[Hybrid Video] 生成後 Vision QA は通知のみ（自動 reject/退避しない）**: 動画は重く再生成コストが高いため、`_inspect_video_frame` が high-confidence の対象破綻を検出しても Discord に警告するだけ。画像 bridge のスワイプレビュー Web サーバ・自動モザイク・approved 振り分けは動画 bridge には入れない（重い・別工程。出品前モザイクは手動）。`ENABLE_VIDEO_QA=False` で無効化可。
+- **[Hybrid Video] `/learn` `/distill` の Drive ファイルは動画専用名**: `video_learned_examples.json` / `video_distilled_knowledge.json`（画像 bridge の `learned_examples.json` / `distilled_knowledge.json` と別ファイル）。`_video_good_examples` は揮発バッファ + Drive 永続化（直近 50 件ローテート）。
+- **[Hybrid Video] Claude 4 機能は `claude-haiku-4-5-20251001` + `asyncio.to_thread`**: `video_refine_prompt`（refusal/エラー時は原文フォールバック）・`analyze_reference_image_video`・`_inspect_video_frame`・`distill_video_examples`。同期 SDK なので必ず `to_thread` 経由。`refusal` stop_reason は原文/pass にフォールバックして生成を止めない。
 
 ## 今後の拡張候補 (アイデア)
 
@@ -882,6 +1015,12 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 ---
 
 ## 参考リンク
+
+- LTX2.3-10Eros GGUF: https://huggingface.co/vantagewithai/LTX2.3-10Eros-GGUF
+- TenStrip LTX2.3-10Eros workflows: https://huggingface.co/TenStrip/LTX2.3-10Eros_Workflows
+- LTX2.3 Comfy assets (Kijai): https://huggingface.co/Kijai/LTX2.3_comfy
+- LTX-2 / Gemma text encoder assets: https://huggingface.co/Comfy-Org/ltx-2
+- ComfyUI workflow-to-API converter endpoint: https://github.com/SethRobinson/comfyui-workflow-to-api-converter-endpoint
 
 - ComfyUI: https://github.com/comfyanonymous/ComfyUI
 - Z-Image Turbo (公式): https://github.com/Tongyi-MAI/Z-Image
