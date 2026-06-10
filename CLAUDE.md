@@ -24,6 +24,7 @@ Google Colab 上で ComfyUI を起動し、ブラウザから使えるように�
 | `synbai_discord_bridge_video.ipynb` | **Discord 経由スマホ運用**（Wan 2.2 I2V 動画生成、Single / Chain / FLF） | Discord で動画生成したいとき | **L4 専用** |
 | `synbai_video_hybrid_setup.ipynb` | Hybrid Video setup (Wan 2.2 guide + LTX2.3-10Eros GGUF) | initial setup / config changes | **L4 only** |
 | `synbai_discord_bridge_hybrid_video.ipynb` | **Discord bridge** for Hybrid Video (`/hybrid` + Hermes natural chat) | hybrid video verification from Discord | **L4 only** |
+| `synbai_ltx_hakase_setup.ipynb` | **Hakase WF 探索ノート**（本物の参考WF `LTX23_OmniNFT_ID-LoRA_SI2V_3Pass_Qwen36VL_Hakase` を ComfyUI + Manager でネイティブ実行・UI で動作確認） | hybrid bridge の参考WFを本家構成で検証したいとき | **A100 推奨** |
 
 **実行順 (Z-Image Turbo)**: 初回は setup → 以降は使用ノートのみ。
 **実行順 (Video Studio)**: 初回は `synbai_video_studio_setup.ipynb` → 以降は `synbai_video_studio.ipynb` のみ。
@@ -31,7 +32,7 @@ Google Colab 上で ComfyUI を起動し、ブラウザから使えるように�
 **実行順 (Discord Bridge Z-Image)**: Z-Image Turbo の setup が完了済みであること → `synbai_discord_bridge.ipynb` を実行。
 **実行順 (Discord Bridge HiDream)**: HiDream の setup が完了済みであること → `synbai_discord_bridge_hidream.ipynb` を実行。
 **実行順 (Discord Bridge Video)**: Video Studio の setup が完了済みであること → `synbai_discord_bridge_video.ipynb` を実行。
-**排他注意**: Z-Image Turbo / Video Studio / HiDream / Discord Bridge (Z-Image) / Discord Bridge (HiDream) / Discord Bridge (Video) / Discord Bridge (Hybrid Video) はすべて ComfyUI が 8188 ポートを占有するため同時起動不可。これらのノートは同時に 1 本のみ起動すること。
+**排他注意**: Z-Image Turbo / Video Studio / HiDream / Discord Bridge (Z-Image) / Discord Bridge (HiDream) / Discord Bridge (Video) / Discord Bridge (Hybrid Video) / Hakase WF (`synbai_ltx_hakase_setup.ipynb`) はすべて ComfyUI が 8188 ポートを占有するため同時起動不可。これらのノートは同時に 1 本のみ起動すること。
 
 ### 設計原則
 
@@ -322,7 +323,9 @@ project_root/
 ├── synbai_discord_bridge_hidream.ipynb    # Discord Bridge — HiDream Studio スマホ運用（既存ノートと排他）
 ├── synbai_discord_bridge_video.ipynb      # Discord Bridge - Video Studio smartphone workflow (exclusive)
 ├── synbai_video_hybrid_setup.ipynb        # Hybrid Video setup (Wan2.2 guide + LTX2.3-10Eros)
-└── synbai_discord_bridge_hybrid_video.ipynb # Discord Bridge - Hybrid Video smartphone workflow (exclusive)
+├── synbai_discord_bridge_hybrid_video.ipynb # Discord Bridge - Hybrid Video smartphone workflow (exclusive)
+├── synbai_ltx_hakase_setup.ipynb          # Hakase WF 探索ノート（本物の参考WF を Manager でネイティブ実行）
+└── _gen_hakase_setup.py                    # synbai_ltx_hakase_setup.ipynb を生成するスクリプト（真実のソース）
 ```
 
 ### セットアップノート (`synbai_comfyui_setup.ipynb`) のセル構造
@@ -694,6 +697,28 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 
 ---
 
+### Hakase WF 探索ノート (`synbai_ltx_hakase_setup.ipynb`)
+
+hybrid bridge は「X のスクショから再現した single-graph」だが、note.com「ai-hakase」記事から入手した**本物の参考WF JSON**（`LTX23_OmniNFT_ID-LoRA_SI2V_3Pass_Qwen36VL_Hakase.json`, 79 nodes / 9 subgraphs）を、リバースエンジニアせず **ComfyUI + ComfyUI-Manager でネイティブに動かして検証する**ための探索ノート。動作確認後に Discord bot 統合（hybrid bridge の知見流用）という段取り。**生成は `_gen_hakase_setup.py`（真実のソース、`_gen_yahuoku3.py` と同じジェネレータ方式）→ ノートを直接編集せずスクリプトを編集して再生成する。**
+
+| # | Type | Role |
+|---|---|---|
+| 0 | Markdown | 目的・手順（A100・参考WF配置・Manager で Install Missing・HF Downloader でモデル自動DL） |
+| 1 | Markdown | **参考WF 構成インベントリ**（必要カスタムノード10パッケージ・主要モデル一覧・Colab 特有の注意） |
+| 2 | Code | 設定（`PROJECT_DIR="synbai/ltx_hakase"` / `COMFY_DIR=/content/synbai_ltx_hakase/ComfyUI` / `COMFYUI_COMMIT="HEAD"` / `WF_NAME`） |
+| 3 | Code | GPU確認（VRAM ベース）+ Drive マウント + ComfyUI(HEAD) clone + **ComfyUI-Manager** clone + requirements + 参考WF を `user/default/workflows/` に配置 |
+| 4 | Code | ComfyUI 起動（`--enable-cors-header "*"`）+ localhost.run トンネル（`*.lhr.life` strict regex / ANSI strip）+ `comfy_proc.wait()` でブロック（idle 切断防止） |
+
+**参考WF の必要カスタムノード（Manager → Install Missing Custom Nodes）**: `comfyui-videohelpersuite`(VHS) / `comfyui-kjnodes` / `rgthree-comfy` / `comfyui-custom-scripts`(pysssss) / `comfyui_tinyterranodes`(ttN) / `comfyui-easy-use` / `ComfyLiterals` / `comfy-audio-duration` / **`ComfyUI-Whisper`(Apply Whisper=lipsync 用 ASR)** / **`llama-cpp_vllm`(llama_cpp_model_loader=非検閲 VLM Qwen3.6 でプロンプト自動生成)**。LTX 系ローダー（`LTXVAudioVAELoader`/`LTXAVTextEncoderLoader`/`LTXVReferenceAudio`/`LatentUpscaleModelLoader`）は WF properties 上 comfy-core ＝ HEAD core に含まれれば追加不要、missing 時のみ `ComfyUI-LTXVideo`。
+
+**参考WF の主要モデル（WF 内 Downloader/HF URL ノードが自動DL）**: LTX-2.3 22B dev fp8 + 10Eros fp8mixed + distilled LoRA(384/fro90) + **ID LoRA talkvid-3k** + x2 upscaler + OmniNFT RL LoRA / Wan 2.2 i2v high・low 14B fp8 + lightx2v 4step LoRA + wan_2.1_vae + umt5_xxl fp8 / gemma_3_12B encoder / **VLM GGUF（Qwen3.6-35B-A3B-Uncensored 等 + mmproj、いずれか1つ）**。
+
+**Hakase ノートの注意点:**
+- **既存 hybrid bridge とは独立**: Drive=`synbai/ltx_hakase/`、ComfyUI=`/content/synbai_ltx_hakase/ComfyUI`。bundle 方式ではなく毎回 HEAD clone + Manager（探索用に簡素化）。Z-Image/Video/HiDream/Hybrid と **8188 ポート排他**。
+- **`llama-cpp_vllm` は Colab で要注意**: `llama-cpp-python` の CUDA ビルドが自動 install で失敗しがち。失敗時は `CMAKE_ARGS="-DGGML_CUDA=on" pip install llama-cpp-python` 手動。動かなければ VLM サブグラフ（VLM Prompt）を rgthree Fast Groups Bypasser で bypass し、CLIPTextEncode に手書きプロンプトで先に LTX/Wan を確認。
+- **lipsync 本家実装**: WF の `Apply Whisper`(音声タイミング) + `LTXVReferenceAudio`(音声条件付け) が、hybrid bridge で未確認だった**音声駆動 lipsync 配線の本家**。ここの結線を読むのが Phase 2（口パク）の参考になる。
+- **VRAM**: VLM(35B GGUF) + LTX 22B + Wan 14B×2 は A100 40GB でも同時常駐は厳しい。ComfyUI の順次 VRAM 管理に任せ `--highvram` は付けない。OOM 時は VLM を小 GGUF に替えるか bypass。
+
 ### Hybrid Video setup notebook (`synbai_video_hybrid_setup.ipynb`)
 
 | # | Type | Role |
@@ -1007,6 +1032,11 @@ Hybrid guardrails:
 - **[Hybrid Video] `ltx_quant` の既定は全経路で `DEFAULT_LTX_QUANT`（`"q5"` ハードコードに戻さない）**: `_generate_and_reply`（cell6）・`generate_hybrid_video`（cell5）の引数既定、`_coerce_chat_gen_args` の無効時フォールバック、cell5 の `(ltx_quant or DEFAULT_LTX_QUANT)` 全てを `DEFAULT_LTX_QUANT` に統一済み（2026-06-08 監査修正）。`"q5"` 既定に戻すと `/free` `/ref` が A100 プロファイルでも q5 で生成してしまう。`VIDEO_TUNING_SPEC['face_lora_strength']` の上限は `generate_hybrid_video` の clamp と揃えて `1.2`（`1.5` に広げない）。
 - **[Hybrid Video] Drive and bundle are separate from Video Studio**: use `synbai/video_hybrid/`, `video_hybrid_bundle.tar.zst`, and `/content/synbai_video_hybrid/ComfyUI`.
 - **[Hybrid Video] Port 8188 is exclusive**: do not run Z-Image, HiDream, Video Studio, and Hybrid Video bridges at the same time.
+- **[Hakase] `synbai_ltx_hakase_setup.ipynb` はノート直編集せず `_gen_hakase_setup.py` を編集して再生成する**: `_gen_yahuoku3.py` と同じジェネレータ方式。再生成後は `ast.parse` + `json.load` の二重確認（スクリプト末尾に実装済み）が通ることを確認する。
+- **[Hakase] Hakase は探索ノート＝既存 hybrid bridge を置き換えない**: hybrid bridge（再現 single-graph）の active path（`generate_hybrid_video → _run_single_graph_hybrid`）はそのまま維持。Hakase で本家 WF の動作・lipsync 配線を確認した上で、必要な知見だけを bridge に反映する。Hakase を bridge に統合する指示が出るまで bridge のコードを Hakase 由来で書き換えない。
+- **[Hakase] Drive/ComfyUI は専用ツリー**: Drive=`synbai/ltx_hakase/`、ComfyUI=`/content/synbai_ltx_hakase/ComfyUI`、ログ=`/content/comfyui_hakase.log`。他ノート（video_hybrid 等）のディレクトリ・bundle を共有しない。8188 ポート排他。
+- **[Hakase] `llama-cpp_vllm`（VLM）が動かなくても LTX/Wan 検証を止めない**: `llama-cpp-python` の CUDA ビルド失敗時は VLM Prompt サブグラフを bypass して手書きプロンプトで先に進める。VLM は「プロンプト自動生成」補助であり LTX/Wan 生成の必須ではない。
+- **[Hakase] localhost.run URL regex は `https://[a-z0-9-]+\.lhr\.life` を維持**: 他ノートと同じく welcome バナーの `admin.localhost.run` 等を誤マッチしないため広げない。`--enable-cors-header "*"` を外さない（remote から 403 になる）。
 - **[Hybrid Video] Discord channel secret fallback**: bridge cell 1 reads `DISCORD_CHANNEL_ID` first, then falls back to `DISCORD_CHANNEL_IDS`. `DISCORD_CHANNEL_IDS` may be comma-separated; `_channel_ok` and `_message_channel_ok` must check membership in `DISCORD_CHANNEL_IDS`, while `DISCORD_CHANNEL_ID` remains the first ID for compatibility.
 - **[Hybrid Video] Exact X workflow is still unconfirmed**: screenshots show the direction (Wan2.2 + LTX2.3-10Eros + 10S nodes), but not a complete node graph. Current implementation is a reproducible public-workflow-based validation stack.
 - **[Hybrid Video] Face LoRA support is LTX-only for now**: `/hybrid face_lora=...` expects an LTX2.3-compatible `.safetensors` under `MODELS_CACHE/loras/ltx23/face/` and inserts it after the existing LTX LoRA chain. Wan2.2 guide generation remains non-LoRA until a compatible graph is confirmed.
