@@ -22,9 +22,8 @@ Google Colab 上で ComfyUI を起動し、ブラウザから使えるように�
 | `synbai_discord_bridge.ipynb` | **Discord 経由スマホ運用**（Z-Image Turbo、yahuoku2/3） | Discord で画像生成したいとき | T4/L4 |
 | `synbai_discord_bridge_hidream.ipynb` | **Discord 経由スマホ運用**（HiDream-I1 Dev FP8、LoRA 対応） | Discord で HiDream 生成したいとき | **L4 専用** |
 | `synbai_discord_bridge_video.ipynb` | **Discord 経由スマホ運用**（Wan 2.2 I2V 動画生成、Single / Chain / FLF） | Discord で動画生成したいとき | **L4 専用** |
-| `synbai_video_hybrid_setup.ipynb` | Hybrid Video setup (Wan 2.2 guide + LTX2.3-10Eros GGUF) | initial setup / config changes | **L4 only** |
-| `synbai_discord_bridge_hybrid_video.ipynb` | **Discord bridge** for Hybrid Video (`/hybrid` + Hermes natural chat) | hybrid video verification from Discord | **L4 only** |
-| `synbai_ltx_hakase_setup.ipynb` | **Hakase WF 探索ノート**（本物の参考WF `LTX23_OmniNFT_ID-LoRA_SI2V_3Pass_Qwen36VL_Hakase` を ComfyUI + Manager でネイティブ実行・UI で動作確認） | hybrid bridge の参考WFを本家構成で検証したいとき | **A100 推奨** |
+| `synbai_ltx_hakase_setup.ipynb` | **Hakase setup ノート**（参考WF `LTX23_OmniNFT_ID-LoRA_SI2V_3Pass_Qwen36VL_Hakase` をノード18パック明示clone+モデル事前DL+品質WFパッチ。モデルを Drive cache に永続+ノードを bundle 化して bridge に渡す。UI で動作確認も可） | モデル/ノードの導入・更新時 | **A100 推奨** |
+| `synbai_discord_bridge_ltx_hakase.ipynb` | **Discord Bridge — Hakase WF**（画像+台詞音声+意図で LTX 動画生成。Hermes 会話 + スラッシュ12個、画像/ハイブリッド bridge と同構造） | Discord で Hakase 動画を生成したいとき | **A100 推奨** |
 
 **実行順 (Z-Image Turbo)**: 初回は setup → 以降は使用ノートのみ。
 **実行順 (Video Studio)**: 初回は `synbai_video_studio_setup.ipynb` → 以降は `synbai_video_studio.ipynb` のみ。
@@ -32,7 +31,7 @@ Google Colab 上で ComfyUI を起動し、ブラウザから使えるように�
 **実行順 (Discord Bridge Z-Image)**: Z-Image Turbo の setup が完了済みであること → `synbai_discord_bridge.ipynb` を実行。
 **実行順 (Discord Bridge HiDream)**: HiDream の setup が完了済みであること → `synbai_discord_bridge_hidream.ipynb` を実行。
 **実行順 (Discord Bridge Video)**: Video Studio の setup が完了済みであること → `synbai_discord_bridge_video.ipynb` を実行。
-**排他注意**: Z-Image Turbo / Video Studio / HiDream / Discord Bridge (Z-Image) / Discord Bridge (HiDream) / Discord Bridge (Video) / Discord Bridge (Hybrid Video) / Hakase WF (`synbai_ltx_hakase_setup.ipynb`) はすべて ComfyUI が 8188 ポートを占有するため同時起動不可。これらのノートは同時に 1 本のみ起動すること。
+**排他注意**: Z-Image Turbo / Video Studio / HiDream / Discord Bridge (Z-Image) / Discord Bridge (HiDream) / Discord Bridge (Video) / Discord Bridge (Hybrid Video) / Hakase setup (`synbai_ltx_hakase_setup.ipynb`) / Hakase Bridge (`synbai_discord_bridge_ltx_hakase.ipynb`) はすべて ComfyUI が 8188 ポートを占有するため同時起動不可。これらのノートは同時に 1 本のみ起動すること。
 
 ### 設計原則
 
@@ -140,7 +139,9 @@ Video Studio (`synbai_video_studio.ipynb`) 固有の技術スタック:
 
 **ComfyUI-WanVideoWrapper (Kijai) の位置づけ**: カスタムノードとしてインストールするが、現在の 3 モードはすべて ComfyUI native ノードを使用。Kijai ラッパーは将来の BlockSwap / LoRA 適用のために同居させるのみ。
 
-### Hybrid Video (Wan 2.2 x LTX2.3)
+### Hybrid Video (Wan 2.2 x LTX2.3) — 【廃止 / archived 2026-06-11】
+
+> **注記（2026-06-11）**: Hybrid Video ノート（`synbai_video_hybrid_setup.ipynb` / `synbai_discord_bridge_hybrid_video.ipynb`）は **Hakase ノートに置き換えて削除済み**。以下の技術記述は **Hakase が移植したガード（`/prompt` 400 多層ガード・WF→API 変換・会話エンジン等）の系譜・出典として残す**（ファイル自体はもう無い）。新規作業は Hakase 側（`synbai_ltx_hakase_setup.ipynb` / `synbai_discord_bridge_ltx_hakase.ipynb`）で行う。
 
 Hybrid Video (`synbai_video_hybrid_setup.ipynb` / `synbai_discord_bridge_hybrid_video.ipynb`) is a separate validation stack. It does not modify Video Studio behavior.
 
@@ -322,10 +323,10 @@ project_root/
 ├── synbai_discord_bridge.ipynb            # Discord Bridge — Z-Image Turbo スマホ運用（既存ノートと排他）
 ├── synbai_discord_bridge_hidream.ipynb    # Discord Bridge — HiDream Studio スマホ運用（既存ノートと排他）
 ├── synbai_discord_bridge_video.ipynb      # Discord Bridge - Video Studio smartphone workflow (exclusive)
-├── synbai_video_hybrid_setup.ipynb        # Hybrid Video setup (Wan2.2 guide + LTX2.3-10Eros)
-├── synbai_discord_bridge_hybrid_video.ipynb # Discord Bridge - Hybrid Video smartphone workflow (exclusive)
-├── synbai_ltx_hakase_setup.ipynb          # Hakase WF 探索ノート（本物の参考WF を Manager でネイティブ実行）
-└── _gen_hakase_setup.py                    # synbai_ltx_hakase_setup.ipynb を生成するスクリプト（真実のソース）
+├── synbai_ltx_hakase_setup.ipynb          # Hakase setup（ノード18パック明示clone+モデルDrive永続+bundle化+品質WFパッチ）
+├── _gen_hakase_setup.py                    # synbai_ltx_hakase_setup.ipynb を生成するスクリプト（真実のソース）
+├── synbai_discord_bridge_ltx_hakase.ipynb # Discord Bridge — Hakase WF（画像+音声+意図で動画、Hermes会話+スラッシュ12）
+└── _gen_hakase_bridge.py                   # synbai_discord_bridge_ltx_hakase.ipynb を生成するスクリプト（真実のソース）
 ```
 
 ### セットアップノート (`synbai_comfyui_setup.ipynb`) のセル構造
@@ -699,25 +700,64 @@ Civitai は API トークンが必要な場合がある。aria2 のヘッダに 
 
 ### Hakase WF 探索ノート (`synbai_ltx_hakase_setup.ipynb`)
 
-hybrid bridge は「X のスクショから再現した single-graph」だが、note.com「ai-hakase」記事から入手した**本物の参考WF JSON**（`LTX23_OmniNFT_ID-LoRA_SI2V_3Pass_Qwen36VL_Hakase.json`, 79 nodes / 9 subgraphs）を、リバースエンジニアせず **ComfyUI + ComfyUI-Manager でネイティブに動かして検証する**ための探索ノート。動作確認後に Discord bot 統合（hybrid bridge の知見流用）という段取り。**生成は `_gen_hakase_setup.py`（真実のソース、`_gen_yahuoku3.py` と同じジェネレータ方式）→ ノートを直接編集せずスクリプトを編集して再生成する。**
+hybrid bridge は「X のスクショから再現した single-graph」だが、note.com「ai-hakase」記事から入手した**本物の参考WF JSON**（`LTX23_OmniNFT_ID-LoRA_SI2V_3Pass_Qwen36VL_Hakase.json`, 79 nodes / 9 subgraphs）を、リバースエンジニアせず **ComfyUI でネイティブに動かして検証する**ための探索ノート。動作確認後に Discord bot 統合（hybrid bridge の知見流用）という段取り。**生成は `_gen_hakase_setup.py`（真実のソース、`_gen_yahuoku3.py` と同じジェネレータ方式）→ ノートを直接編集せずスクリプトを編集して再生成する。**
+
+**設計（2026-06-11 改訂、ネイティブ完全再現版）**: 当初は「Manager の Install Missing 手押し + WF 内 Downloader 任せ」だったが、A100 実機で**不足ノード17パック（うち2=`Fast Groups Bypasser` が「不明」表示）+ 不足モデル12**でグラフが赤くなり破綻。→ プロジェクトの他 setup ノートと同じ **`CUSTOM_NODES` 明示 git-clone + `MODELS` 事前 `hf_hub_download`** 方式に全面改訂。UI で参考WFを開けば**不足ノード0・不足モデル0**で Queue Prompt まで手押しゼロで到達する。
 
 | # | Type | Role |
 |---|---|---|
-| 0 | Markdown | 目的・手順（A100・参考WF配置・Manager で Install Missing・HF Downloader でモデル自動DL） |
-| 1 | Markdown | **参考WF 構成インベントリ**（必要カスタムノード10パッケージ・主要モデル一覧・Colab 特有の注意） |
-| 2 | Code | 設定（`PROJECT_DIR="synbai/ltx_hakase"` / `COMFY_DIR=/content/synbai_ltx_hakase/ComfyUI` / `COMFYUI_COMMIT="HEAD"` / `WF_NAME`） |
-| 3 | Code | GPU確認（VRAM ベース）+ Drive マウント + ComfyUI(HEAD) clone + **ComfyUI-Manager** clone + requirements + 参考WF を `user/default/workflows/` に配置 |
-| 4 | Code | ComfyUI 起動（`--enable-cors-header "*"`）+ localhost.run トンネル（`*.lhr.life` strict regex / ANSI strip）+ `comfy_proc.wait()` でブロック（idle 切断防止） |
+| 0 | Markdown | 目的・手順（A100・参考WF配置・手押し不要） |
+| 1 | Markdown | **参考WF 構成インベントリ**（必要17パック・11モデル+VLM・Colab 注意） |
+| 2 | Code | 設定 + **`CUSTOM_NODES`(17 repo) + `MODELS`(11) + `VLM_MODELS`(35B) + `REUSE_CACHE_DIR` + `INSTALL_VLM_35B`** を宣言 |
+| 3 | Code | GPU確認（VRAM ベース）+ Drive マウント |
+| 4 | Code | ComfyUI(HEAD) clone + Manager + **17パック clone + 各 requirements best-effort（OK/FAILサマリ）+ apt ffmpeg + extra-deps(deep-translator/openai-whisper/soundfile) + 任意 opencv-fix + llama-cpp-python(JamePeng フォーク wheel 明示)** + 参考WF配置 + **WF パッチ（Wan NSFW Remix 名・VLM chat_handler、top-level+subgraph 走査）** |
+| 5 | Code | **モデル事前DL**: `hf_hub_download` → `models/{dest}`（dest はローダー widget の正確な相対パス、`split_files/` プレフィックス含む）。Wan high/low は NSFW Remix。`REUSE_CACHE_DIR`(=`synbai/video_hybrid/models_cache`)に同名があれば再利用。presence チェック出力 |
+| 6 | Code | ComfyUI 起動（`--enable-cors-header "*"`）+ localhost.run（`*.lhr.life` strict regex / ANSI strip）+ `comfy_proc.wait()` ブロック |
 
-**参考WF の必要カスタムノード（Manager → Install Missing Custom Nodes）**: `comfyui-videohelpersuite`(VHS) / `comfyui-kjnodes` / `rgthree-comfy` / `comfyui-custom-scripts`(pysssss) / `comfyui_tinyterranodes`(ttN) / `comfyui-easy-use` / `ComfyLiterals` / `comfy-audio-duration` / **`ComfyUI-Whisper`(Apply Whisper=lipsync 用 ASR)** / **`llama-cpp_vllm`(llama_cpp_model_loader=非検閲 VLM Qwen3.6 でプロンプト自動生成)**。LTX 系ローダー（`LTXVAudioVAELoader`/`LTXAVTextEncoderLoader`/`LTXVReferenceAudio`/`LatentUpscaleModelLoader`）は WF properties 上 comfy-core ＝ HEAD core に含まれれば追加不要、missing 時のみ `ComfyUI-LTXVideo`。
+**必要カスタムノード 17 パック（cell4 が git-clone、cnr_id/aux_id で全特定済み）**: `Kosinkadink/ComfyUI-VideoHelperSuite` / `kijai/ComfyUI-KJNodes` / `rgthree/rgthree-comfy`(← 不明2の Fast Groups Bypasser を解決) / `pythongosssss/ComfyUI-Custom-Scripts` / `TinyTerra/ComfyUI_tinyterraNodes`(ttN×55) / `yolain/ComfyUI-Easy-Use` / `M1kep/ComfyLiterals` / `scofano/comfy-audio-duration`(要ffmpeg) / **`yuvraj108c/ComfyUI-Whisper`(lipsync ASR)** / `Suzie1/ComfyUI_Comfyroll_CustomNodes` / `AlekPet/ComfyUI_Custom_Nodes_AlekPet`(DeepTranslator) / **`chflame163/ComfyUI_LayerStyle`(重依存=最も壊れやすい)** / `TenStrip/10S-Comfy-nodes`(LTXTiledSampler=3Pass、GLSL無し) / `kk8bit/kaytool` / `SKBv0/ComfyUI_SKBundle` / **`ciri/comfyui-model-downloader`(HF Downloaderノード=VLM GGUF 用、出力未接続)** / **`lihaoyun6/ComfyUI-llama-cpp_vlm`(非検閲VLM・要CUDAビルド)**。GLSLShader は本WFに無し（hybrid bridge のあれは別 TenStrip グラフ）。
 
-**参考WF の主要モデル（WF 内 Downloader/HF URL ノードが自動DL）**: LTX-2.3 22B dev fp8 + 10Eros fp8mixed + distilled LoRA(384/fro90) + **ID LoRA talkvid-3k** + x2 upscaler + OmniNFT RL LoRA / Wan 2.2 i2v high・low 14B fp8 + lightx2v 4step LoRA + wan_2.1_vae + umt5_xxl fp8 / gemma_3_12B encoder / **VLM GGUF（Qwen3.6-35B-A3B-Uncensored 等 + mmproj、いずれか1つ）**。
+**必要モデル 11 個（cell5 が `hf_hub_download`、★は実装時に repo 確定済み）**: **🔞Wan2.2 i2v high/low = NSFW(非検閲)に差し替え**（`WAN_NSFW_REMIX=True` 既定、`FX-FeiHou/wan2.2-Remix` の `NSFW/Wan2.2_Remix_NSFW_i2v_14b_high/low_lighting_fp8_e4m3fn_v3.0.safetensors`、各~14GB fp8、UNETLoader 互換。cell4 が WF の UNETLoader widget 847=high/846=low を Remix 名に自動書換。`False` で公式検閲版 `Comfy-Org/Wan_2.2_ComfyUI_Repackaged` に戻せる) + t2v lightx2v 4step **v1.1** high/low(`Comfy-Org/Wan_2.2_ComfyUI_Repackaged`) + wan_2.1_vae + umt5_xxl fp8(`Comfy-Org/Wan_2.1_ComfyUI_repackaged`) / gemma_3_12B_it_fp8_scaled(`Comfy-Org/ltx-2`) / **★10Eros_v1-fp8mixed_learned(29GB, `TenStrip/LTX2.3-10Eros`, checkpoint)** / **★ltx-2.3-22b-distilled-lora-fro90_ceil72(`TenStrip/LTX2.3_Distilled_Lora_1.1_Experiments`、Lightricks には無い)** / ltx-2.3-spatial-upscaler-x2-1.1(`Lightricks/LTX-2.3`, `latent_upscale_models/`) / LTX-2.3-OmniNFT-RL-Lora_bf16(`Kijai/LTX2.3_comfy`)。**VLM(4ファイル=35B active + 9B alternative)**: 参考WF は `llama_cpp_model_loader`×3 があり 35B(node 7858/7905) と 9B(node 7621) の両方を参照＝両方の GGUF を置かないと「不足モデル」が残る（bypass でも検出に出る）。35B=`Qwen3.6-35B-A3B-Uncensored.IQ4_NL.gguf`(~20GB)+`mmproj-...f16.gguf`(`LuffyTheFox/Qwen3.6-35B-A3B-Uncensored-Wasserstein-GGUF`)、9B=`Qwen3.5-9B-Q8_0.gguf`+`mmproj-BF16.gguf`(`unsloth/Qwen3.5-9B-GGUF`) → 全て `models/LLM/`。**dest は widget の値に一致**（9B は repo が dash `Qwen3.5-9B-Q8_0.gguf` だが widget は dot `Qwen3.5-9B.Q8_0.gguf` → dest は dot 名）。
 
 **Hakase ノートの注意点:**
-- **既存 hybrid bridge とは独立**: Drive=`synbai/ltx_hakase/`、ComfyUI=`/content/synbai_ltx_hakase/ComfyUI`。bundle 方式ではなく毎回 HEAD clone + Manager（探索用に簡素化）。Z-Image/Video/HiDream/Hybrid と **8188 ポート排他**。
-- **`llama-cpp_vllm` は Colab で要注意**: `llama-cpp-python` の CUDA ビルドが自動 install で失敗しがち。失敗時は `CMAKE_ARGS="-DGGML_CUDA=on" pip install llama-cpp-python` 手動。動かなければ VLM サブグラフ（VLM Prompt）を rgthree Fast Groups Bypasser で bypass し、CLIPTextEncode に手書きプロンプトで先に LTX/Wan を確認。
-- **lipsync 本家実装**: WF の `Apply Whisper`(音声タイミング) + `LTXVReferenceAudio`(音声条件付け) が、hybrid bridge で未確認だった**音声駆動 lipsync 配線の本家**。ここの結線を読むのが Phase 2（口パク）の参考になる。
-- **VRAM**: VLM(35B GGUF) + LTX 22B + Wan 14B×2 は A100 40GB でも同時常駐は厳しい。ComfyUI の順次 VRAM 管理に任せ `--highvram` は付けない。OOM 時は VLM を小 GGUF に替えるか bypass。
+- **dest は widget の正確な相対パスに置く**: ローダー widget が `split_files/diffusion_models/...` 等のプレフィックス付きなので、`models/diffusion_models/split_files/diffusion_models/file`（OmniNFT は `models/loras/loras/...`）のように**二重ネストでも widget 文字列どおり**に配置しないとローダーが「missing」表示になる。clean path に置き換えない。
+- **既存 hybrid bridge とは独立**: Drive=`synbai/ltx_hakase/`、ComfyUI=`/content/synbai_ltx_hakase/ComfyUI`、ログ=`/content/comfyui_hakase.log`。bundle 方式ではなく毎回 HEAD clone（探索用）。Z-Image/Video/HiDream/Hybrid と **8188 ポート排他**。
+- **生成物は `--output-directory OUTPUT_BASE`(=`synbai/ltx_hakase/outputs/`) で Drive 永続化**: 未指定だと ComfyUI は VM の `{COMFY_DIR}/output/` に出して Drive から見えない（2026-06-11 「動画が見当たらない」で判明＝実は **`output/{YYYYMMDD}/` 日付サブフォルダ内に出ていた**）。cell6 launch に `--output-directory OUTPUT_BASE` を付与。VHS_VideoCombine prefix `%date:yyyyMMdd%/%date:hhmmss%_` なので `outputs/{日付}/{時刻}_*.mp4`。終端の保存ノード=8094(本編、音声接続時は無音 `__00001.mp4` と `__00001-audio.mp4` の2本)/8199(`Video Stichi Cmpare`=Source↔Result 比較)が ACTIVE で保存、8098 は Wan ガイドで save_output=False→`temp/`、780 SaveVideo と 8092 は BYPASS。`--output-directory` を外さない。
+- **cell6 は ComfyUI を `start_new_session=True` で起動（Stop で ComfyUI を道連れにしない）**: これが無いと cell の Stop(SIGINT) が子プロセス ComfyUI に伝播して一緒に死に、port 8188 が Connection refused になる（2026-06-11 実証）。別セッション起動なら Stop してもセルだけ止まり ComfyUI はバックグラウンド継続（ファイル確認・再キューが可能）。`start_new_session=True` を外さない。
+- **`llama-cpp_vllm`(VLM ランタイム) は JamePeng フォーク wheel 必須（abetlen 標準版で上書きしない）**: ノード `lihaoyun6/ComfyUI-llama-cpp_vlm` は `image_max_tokens` 等の拡張を持つ **JamePeng/llama-cpp-python** wheel が必要。標準 abetlen 版/ソースビルドだと実行時に `Llava15ChatHandler.__init__() got an unexpected keyword argument 'image_max_tokens'` で落ちる（2026-06-11 実機）。cell4 は Colab(Linux/cu128)の cp タグ wheel を明示 force-reinstall（`.../v0.3.35-cu128-Basic-linux-20260406/llama_cpp_python-0.3.35+cu128.basic-cp{XY}-cp{XY}-linux_x86_64.whl`、cp312 で HTTP200 確認）。pack の requirements.txt もマーカーで同 wheel を入れるので**それを abetlen/ソースビルドで上書きしてはいけない**。どうしても VLM が動かなければ UI で VLM Prompt グループを bypass して手書きプロンプトで LTX/Wan を先に確認（生成自体は VLM 無しでも回る＝VLM は日→英プロンプト自動生成の補助）。
+- **`comfyui_layerstyle` が二番目のリスク**: SAM/Florence2/YOLO/transformers/API 等の重依存。cell4 が requirements を best-effort install。import 失敗時は LayerUtility ノード（PurgeVRAM/ImageScale 等）が赤になるためサマリで該当を提示。なお起動時の `guidedFilter` import 警告は opencv 二重 install 由来で**使用3ノード(PurgeVRAM/BooleanOperatorV2/ImageScaleByAspectRatio V2)には無害**（guidedFilter は未使用の MaskEdgeUltraDetail 系のみ）。消したい場合のみ cell1 `FIX_LAYERSTYLE_OPENCV=True`（opencv 系を opencv-contrib-python-headless に統一。既定 OFF＝生成経路への波及回避）。
+- **ノード互換 先回り監査（2026-06-11、chat_handler 以外に enum 地雷なし）**: 参考WF の全 enum widget を最新ノードソースと照合済み。`llama_cpp_instruct_adv` の `'Empty - Nothing'`(=`preset_prompt` 有効値)・`'fixed'`(=seed の auto-added `control_after_generate`、INPUT_TYPES に無いのは正常＝ComfyUI 自動付与) は**正常＝書き換えない**。`LTXTiledSampler`(auto/first/tile_carrying)・`Apply Whisper`(large-v3-turbo/auto)・`ImageResizeKJv2`・`VHS_VideoCombine`(video/h264-mp4・yuv420p)・`DeepTranslatorTextNode`(GoogleTranslator [free]/japanese/english)・Comfyroll・easy-use・kaytool・skbundle すべて最新ソースで valid。憶測でこれらの widget を書き換えない。**実機で `Value not in list` が出るのは chat_handler のみ**（cell4 で対処済み）。
+- **Whisper 実行時依存**: `Apply Whisper` は `openai-whisper`/`soundfile` が必要（cell4 extra-deps で `deep-translator` と共に明示 install）。モデル `large-v3-turbo` は**初回 Queue Prompt 時に ~1.6GB を `models/stt/whisper` へ自動DL**（事前DLはしない）。DeepTranslator は `deep-translator` + 実行時ネットワークで日→英翻訳。
+- **lipsync 本家実装**: WF の `Apply Whisper`(音声タイミング) + `LTXVReferenceAudio`/`LTXVConcatAVLatent`(音声条件付け) が、hybrid bridge で未確認だった**音声駆動 lipsync 配線の本家**。ここの結線を読むのが Phase 2（口パク）の参考になる。
+- **3Pass = `LTXTiledSampler`×2 + `SamplerCustomAdvanced` + `ManualSigmas`×2**（`10S-Comfy-nodes` 由来）。hybrid のっぺり問題の本家解（レンダリング時間ゼロ増で動きダイナミック化）。
+- **VRAM**: 35B VLM(IQ4_NL ~20GB) + LTX 22B + Wan 14B×2 は A100 40GB でも同時常駐は厳しい。WF は使用後 `llama_cpp_unload_model`(6個) で VLM をアンロードする設計＝同時常駐は避けられる想定。ComfyUI 順次ロード任せで `--highvram` は付けない。
+- **総DL ~75GB**: `REUSE_CACHE_DIR` で hybrid キャッシュの同名（wan系/gemma/umt5/OmniNFT 等）を `shutil.copy2` 再利用して削減。Colab session 寿命に注意（ブラウザ Colab + Drive 永続前提）。
+- **setup の役割 = bridge への受け渡し（2026-06-11 強化）**: モデルを Drive `models_cache/` に永続DL→VM copy（cell4）、ComfyUI+18ノードを `ltx_hakase_bundle.tar.zst` に圧縮（cell5、`--exclude=ComfyUI/models`）→ Discord bridge がこれを復元。converter ノード `comfyui-workflow-to-api-converter-endpoint` を CUSTOM_NODES に追加（bridge の UI→API 変換に必須、bundle に含める）。cell6 が UI 起動（任意）。品質WFパッチ（音声passthrough/字幕抑制）は cell1 `AUDIO_PASSTHROUGH`/`SUPPRESS_SUBTITLES` 既定 True で適用。
+
+### Hakase Discord Bridge ノート (`synbai_discord_bridge_ltx_hakase.ipynb`)
+
+Hakase setup が用意した bundle + Drive モデルキャッシュを復元し、参考WF を **Discord bot 経由スマホ運用** する。画像 bridge / ハイブリッド bridge と同構造（Hermes 会話 + スラッシュ + Claude 補助）。**生成は `_gen_hakase_bridge.py`（真実のソース）→ ノート直編集しない。** hybrid bridge の WF→API・/prompt ガード・会話エンジンを移植し、Hakase WF 固有の注入・パッチに適応。
+
+| # | Type | Role |
+|---|---|---|
+| 0 | md | 目的・前提（setup 完了要）・8188排他・Secrets・コマンド表 |
+| 1 | code | 設定（★setup と同値: `PROJECT_DIR=synbai/ltx_hakase` / `BUNDLE_NAME` / `MODELS`+`VLM_MODELS` / フラグ）+ **注入点定数**（`NODE_LOADIMAGE=837`/`NODE_LOADAUDIO=779`/`NODE_PROMPT_INTENT=[7860,7910]`）+ `HAKASE_TUNING`/`_SPEC`（duration/fps/resolution/seed）+ LLM レジストリ + Colab Secrets |
+| 2 | code | GPU確認 + Drive + **bundle 復元**（未発見なら setup 案内）+ ノード更新 + **converter 存在チェック** + uv pip install（discord.py/openai/anthropic/hf_hub/Drive）+ **llama-cpp JamePeng wheel** + extra-deps（deep-translator/openai-whisper/soundfile）+ **モデル copy**（Drive cache→VM、無ければHF DL）+ WF Drive-first 復元 + Drive API 認証 |
+| 3 | code | ComfyUI **非ブロッキング**起動（`--enable-cors-header "*"` + `--output-directory OUTPUT_BASE` + `start_new_session=True`）+ `_wait_port` + preflight（`/object_info` 必要ノード）+ localhost.run（任意） |
+| 4 | code | `sync_hakase_workflow_to_drive()`（UI 編集 WF を Drive へ、archive 付き） |
+| 5 | code | **生成ヘルパー**: `_patch_hakase_ui`（NSFW Wan/chat_handler/**音声passthrough/字幕抑制**、setup と同パッチ）/ `_inject_inputs`（837画像/779音声/7860,7910意図/seed/duration）/ `_workflow_to_api`（`/workflow/convert`）/ **hybrid 由来ガード**（`_resolve_executable_source`/`_repair_and_assert_api`=dangling張替え+GLSL迂回+scheduler矯正+completeness warning、`_submit_api_prompt`=400ボディsurface、`_preflight_api_node_types`、`_assert_comfy_up`）/ `_wait_for_completion`（本編`-audio`優先選択）/ `generate_hakase_video(image_path,audio_path,prompt,duration_sec,resolution,seed,tuning)` / **`dry_run_hakase()`**（/prompt 投げず変換段階検証）/ Claude 補助（refine_prompt/analyze_reference_image/_inspect_video_frame、graceful degrade） |
+| 6 | code | Discord bot: `_LLM_REGISTRY`（hermes=openrouter/grok=xai）+ `_resolve_llm` + `chat_turn`（XML `<tool_call>`、1ターン1生成ガード、`_prune_history` 孤立tool除去、`_parse_tool_calls` Extra-data再帰、`max_tokens=8192`/`temp=0.7`、`media_inj` 実測注入）+ フルアダルト `_HAKASE_SYSTEM` + ツール（`generate_hakase_video`/`set_tuning`/`ask_clarification`）+ per-channel 画像/音声 attachment キャッシュ + `on_message` 4ガード + 共通 `_generate_and_reply`（+QA）+ 学習（`/learn` `/distill`、Drive永続）+ スラッシュ **12**: `/hakase /free /ref /learn /distill /chat_reset /model /set /reset /show /queue /cancel` + `await bot.start()` |
+
+**Hakase Bridge の注意点:**
+- **`generate_hakase_video` の注入は image=837 / audio=779 / 意図=7860+7910**（VLM が日→英プロンプト化）。容姿は入力画像準拠。プロンプトは動作/カメラ/ライティング中心。
+- **WF→API 変換が最大リスク**: 79ノード+subgraph を `/workflow/convert`→`/prompt`。hybrid 由来ガード（dangling張替え/GLSL迂回/scheduler矯正/400 surface/`dry_run_hakase()`）で潰す前提。`DEBUG_DUMP_WORKFLOW` で patched/api 保存。連続失敗時はまず `dry_run_hakase()` で段階切り分け。
+- **生成 ~数分〜十数分**: スラッシュは `defer()`→`followup`、会話は to_thread。動画 8MB 超は `_drive_share_link`。
+- **方針: 博士WFを極力いじらない（2026-06-11 ユーザー指示）**: bot 融合はするが博士設計を尊重。bridge は実行時に `_patch_hakase_ui` で deepcopy にパッチを当てて投入（Drive 原本は不変）。当てるパッチは「動作必須（入力注入 837/779・chat_handler）＋字幕/口パク根治＋任意の高速化/NSFW flag」のみに最小化。過去に AUDIO_PASSTHROUGH(link手術)・VLM_BYPASS・neg+VLM override で過剰改変していたのを撤回・最小化。
+- **博士の音声設計（記事準拠）**: 参照音声 `LoadAudio 779→LTXVReferenceAudio 7960` が**声質・話し方・口パク・喋り内容**のドライバ（LTX は TTS ではない）。**LTX は英語合成◎/日本語弱**（漢字読み間違い・イントネーション）→**綺麗な台詞音声（録音/TTS）を渡して声質コピーで喋らせる**のが正攻法。日本語読み緩和の prompt-passing（台詞→prompt）は `Fast Groups Bypasser 8077`(Audio Ref) で on/off、字幕はその副作用。
+- **口パク根治 = `AUDIO_PASSTHROUGH` 既定 False（2026-06-11 実機）**: True(最終VHS 8094/8199 を LoadAudio 779 に差替)は LTX ネイティブ口パク（動画は LTX 生成音声に同期）を壊し口パクがズレた＝**私の改変が原因**。→ 既定 False（ネイティブ音声に戻す＝根治、8094.audio は subgraph 8089 由来のまま）。
+- **字幕根治 = 台詞→prompt の `8054→8071` link 1本切断（`SUPPRESS_SUBTITLES`、2026-06-11）**: 真因＝台詞テキストが LTX prompt に入り焼かれること（`8055`セリフ+`8053`Whisper→`8054`→`8071`.string2→`7912`→VLM→`7927`）。`_patch_hakase_ui` が **`8071` の `string2` 入力 link(8054由来)を1本切断**＝博士の「緩和トグルOFF」相当の最小操作。台詞が消え字幕消滅、**声/口パク(779→7960)・VLM 視覚プロンプトは無傷**、8053/8054/8055 は孤立 skip。UI 再接続で緩和トグル復活可（可逆）。setup も同方式。neg+VLM override は廃止（効かなかった）。日本語の正しさは渡す綺麗音声が担保。
+- **高速化 `VLM_BYPASS`（既定 True、bridge 専用、ユーザー要望で実装）**: ~16分の最大コスト＝35B VLM(2パス)+翻訳+Whisper。`_patch_hakase_ui` が VLM **7863/7909**(+ShowText 7908/7862 +JoinStringMulti 7912)を mode=4、CLIPTextEncode **842/7927** の text link を切り**英プロンプト直注入**＝35B/翻訳/Whisper skip（**16→~8-11分**、loader 7858/7905 孤立 skip）。容姿は **Claude Vision(`analyze_reference_image`、path 単位キャッシュ)→Hermes 英プロンプト**で維持（ANTHROPIC 無しは意図のみ graceful）。fast=英プロンプト/非fast=日本語意図(7860/7910)分岐。**fast 時は 7912 mute で台詞が自動的に prompt から消える＝字幕なし／native 時は 8054→8071 cut が字幕を消す＝両モードとも字幕なし・口パク合う**。`False` で博士ネイティブ VLM（画像認識・最高忠実度・~16分）。
+- **音声プリセット `AUTO_AUDIO_PRESET`（既定 True、2026-06-11）**: 毎回の台詞音声添付を不要に。`AUDIO_PRESETS_DIR=DRIVE_BASE/audio_presets` に汎用音（喘ぎ/環境音/ボイス）を1本以上置けば、音声未添付時に `_pick_preset_audio(duration_sec)` が ffmpeg(`-stream_loop -1 -t {dur}`)で要求秒数に loop/trim して LoadAudio 参照に使う＝**WF 非改変**（入れる音ファイルを差替えるだけ）。`/hakase` の `audio` は optional、chat は画像のみで生成可。**特定台詞は `/hakase audio:` 添付が優先**。LTX は参照が口パク/音内容を決める＝完全な音声ナシ生成は不可（プリセットが最小要件）。空フォルダ+音声未添付は raise。`_AUDIO_EXTS` は cell6(set)を共用し endswith は tuple 化。
+- setup↔bridge の cell1 共有設定（`PROJECT_DIR`/`BUNDLE_NAME`/`MODELS`/`VLM_MODELS`/フラグ）を**必ず一致**させる。
 
 ### Hybrid Video setup notebook (`synbai_video_hybrid_setup.ipynb`)
 
@@ -1033,10 +1073,25 @@ Hybrid guardrails:
 - **[Hybrid Video] Drive and bundle are separate from Video Studio**: use `synbai/video_hybrid/`, `video_hybrid_bundle.tar.zst`, and `/content/synbai_video_hybrid/ComfyUI`.
 - **[Hybrid Video] Port 8188 is exclusive**: do not run Z-Image, HiDream, Video Studio, and Hybrid Video bridges at the same time.
 - **[Hakase] `synbai_ltx_hakase_setup.ipynb` はノート直編集せず `_gen_hakase_setup.py` を編集して再生成する**: `_gen_yahuoku3.py` と同じジェネレータ方式。再生成後は `ast.parse` + `json.load` の二重確認（スクリプト末尾に実装済み）が通ることを確認する。
+- **[Hakase] ノードは `CUSTOM_NODES`(17 repo) 明示 git-clone、モデルは `MODELS`/`VLM_MODELS` 事前 `hf_hub_download`。Manager 手押し「Install Missing」頼みに戻さない**: 2026-06-11 に A100 実機で不足17パック+不明2+不足モデル12 で破綻したため明示方式に改訂。他 setup ノートと同じ堅牢設計。cell4 の per-pack OK/FAIL サマリ・cell5 の presence チェックを残す。
+- **[Hakase] モデル dest はローダー widget の正確な相対パスに置く（clean path に直さない）**: 参考WF のローダー widget が `split_files/diffusion_models/...`（OmniNFT は `loras/...`）プレフィックス付きのため、`models/diffusion_models/split_files/diffusion_models/file`・`models/loras/loras/...` のように**二重ネストでも widget 文字列どおり**に配置する。clean path に置くとローダーが「missing」表示になる。`MODELS[].dest` を勝手に短縮しない。
+- **[Hakase] Wan 2.2 high/low は NSFW(非検閲)に差し替え済み（`WAN_NSFW_REMIX=True` 既定）**: `FX-FeiHou/wan2.2-Remix` の i2v fp8 v3.0(high/low 別ファイル) を `models/diffusion_models/Wan2.2_Remix_NSFW_i2v_14b_{high,low}_lighting_fp8_e4m3fn_v3.0.safetensors` に置き、cell4 が WF の UNETLoader(847=high/846=low) widget を Remix 名に書換（`MODELS[].wf_replace`/`wf_to` で駆動、実WFで2箇所一致を確認済み）。**Remix は lightning 込み**＝WF の lightx2v 4step LoRA(850/851) と二重適用になり得る→過加速/破綻時は LoRA strength を下げる。公式検閲版に戻すなら `WAN_NSFW_REMIX=False`（MODELS が公式 split_files パスに戻り、widget 書換も無効化）。GGUF NSFW や AllInOne 単一統合ファイルは二段(high/low)UNETLoader 構成に合わないので使わない（LoRA 方式は「差し替え」ではないので別物）。
+- **[Hakase] VLM `chat_handler` を WF パッチで `Qwen2.5-VL` に書き換える（`VLM_CHAT_HANDLER`）**: 参考WF は `llama_cpp_model_loader` の chat_handler に `'Qwen3.5'` を指定するが、導入版 `lihaoyun6/ComfyUI-llama-cpp_vlm` の選択肢は `Qwen2.5-VL` までで ComfyUI が `Value not in list` エラーを出す（Qwen3.x-VL は Qwen2.5-VL と同じ VL フォーマット系＝互換）。cell4 の WF パッチが **top-level(7858/7905) + subgraph "VLM Prompt"(7621) の全3ノード** の widget[2] を `Qwen2.5-VL` に書換（実WFで3箇所確認）。**WF パッチは top-level だけでなく `definitions.subgraphs[].nodes` も走査する**（VLM ノードは subgraph 内にもある）。これを top-level のみに戻さない。
+- **[Hakase] ★repo（実機解決済み）を勝手に差し替えない**: `10Eros_v1-fp8mixed_learned`=`TenStrip/LTX2.3-10Eros`(29GB checkpoint)、`ltx-2.3-22b-distilled-lora-fro90_ceil72`=`TenStrip/LTX2.3_Distilled_Lora_1.1_Experiments`(Lightricks には無い)、VLM 35B=`LuffyTheFox/Qwen3.6-35B-A3B-Uncensored-Wasserstein-GGUF`(`IQ4_NL.gguf`+`mmproj-...f16.gguf`)、**VLM 9B=`unsloth/Qwen3.5-9B-GGUF`(`Qwen3.5-9B-Q8_0.gguf`+`mmproj-BF16.gguf`)**→全て`models/LLM/`。`llama-cpp_vllm` の GGUF 参照フォルダは `models/LLM`。**9B も必須**（node 7621 が参照、欠けると「不足モデル」が残る）。`INSTALL_VLM`(旧 INSTALL_VLM_35B) で VLM 全 4 ファイルの DL を gate。
 - **[Hakase] Hakase は探索ノート＝既存 hybrid bridge を置き換えない**: hybrid bridge（再現 single-graph）の active path（`generate_hybrid_video → _run_single_graph_hybrid`）はそのまま維持。Hakase で本家 WF の動作・lipsync 配線を確認した上で、必要な知見だけを bridge に反映する。Hakase を bridge に統合する指示が出るまで bridge のコードを Hakase 由来で書き換えない。
 - **[Hakase] Drive/ComfyUI は専用ツリー**: Drive=`synbai/ltx_hakase/`、ComfyUI=`/content/synbai_ltx_hakase/ComfyUI`、ログ=`/content/comfyui_hakase.log`。他ノート（video_hybrid 等）のディレクトリ・bundle を共有しない。8188 ポート排他。
 - **[Hakase] `llama-cpp_vllm`（VLM）が動かなくても LTX/Wan 検証を止めない**: `llama-cpp-python` の CUDA ビルド失敗時は VLM Prompt サブグラフを bypass して手書きプロンプトで先に進める。VLM は「プロンプト自動生成」補助であり LTX/Wan 生成の必須ではない。
 - **[Hakase] localhost.run URL regex は `https://[a-z0-9-]+\.lhr\.life` を維持**: 他ノートと同じく welcome バナーの `admin.localhost.run` 等を誤マッチしないため広げない。`--enable-cors-header "*"` を外さない（remote から 403 になる）。
+- **[Hakase Bridge] `synbai_discord_bridge_ltx_hakase.ipynb` はノート直編集せず `_gen_hakase_bridge.py` を編集して再生成する**: 末尾に `compile(..., PyCF_ALLOW_TOP_LEVEL_AWAIT)`+`json.load` 検証あり（top-level `await bot.start()` のため compile フラグ必須）。setup と bridge の cell1 共有設定（`PROJECT_DIR`/`BUNDLE_NAME`/`MODELS`/`VLM_MODELS`/`WAN_NSFW_REMIX`/`VLM_CHAT_HANDLER`/`AUDIO_PASSTHROUGH`/`SUPPRESS_SUBTITLES`/`INSTALL_VLM`）を必ず一致させる（不一致だと bundle/モデルパス/パッチがズレる）。
+- **[Hakase Bridge] converter ノード `comfyui-workflow-to-api-converter-endpoint` と `/prompt` ガードを外さない**: UI→API 変換（`/workflow/convert`）に必須。`_repair_and_assert_api`（dangling張替え `_resolve_executable_source` / GLSL迂回 / scheduler矯正 / completeness は warning のみ・subgraph `:` 除外）と `_submit_api_prompt` の 400 ボディ surface、`dry_run_hakase()` は hybrid で実証済みの多層防御。E-2 完整性検査を raise に戻さない。converter が subgraph/virtual ノードを落としても `/prompt` を通すための安全網。
+- **[Hakase Bridge] 注入点・生成シグネチャを変えない**: 画像=`LoadImage`(837)/音声=`LoadAudio`(779)/意図=`ttN text`(7860,7910)。`generate_hakase_video(image_path, audio_path, prompt, duration_sec, resolution, seed, tuning)`。会話は日本語意図を 7860/7910 に注入し WF 内 VLM(Qwen3.6) が英訳・英プロンプト化（容姿は入力画像準拠）。bridge の Hermes は会話制御、WF の VLM は image→prompt で役割分離（共存）。
+- **[Hakase Bridge] 品質WFパッチ `_patch_hakase_ui` を setup と乖離させない**: NSFW Wan/chat_handler/音声passthrough(8094/8199→779)/字幕抑制(neg840+VLM override) は setup cell4 と同実装。`AUDIO_PASSTHROUGH`/`SUPPRESS_SUBTITLES` 既定 True。音声 passthrough の link 手術（旧link除去+`last_link_id`整合、top-level dangling 0）を崩さない。
+- **[Hakase Bridge] フルアダルト会話の鉄則を hybrid/画像 bridge と同じく維持**: `_HAKASE_SYSTEM` の explicit 許可・1ターン1生成ガード（`_gen_calls>=1` で break）・`_prune_history` 孤立tool除去・`_parse_tool_calls` Extra-data 再帰・`max_tokens=8192`/`temperature=0.7`・`media_inj`（添付キャッシュ実測注入）・`on_message` 4ガード を外さない。既定 Hermes、`/model grok` でチャンネル別切替（XAI 未設定で hermes fallback）。`tools=` パラメータを足さない（XML `<tool_call>` 共用）。
+- **[Hakase Bridge] `start_new_session=True` + `--output-directory OUTPUT_BASE` を外さない**: bot セル Stop で ComfyUI を道連れにしない / 生成物を Drive `outputs/{date}/` に永続。8188 ポート排他。
+- **[Hakase Bridge] 博士WFを極力いじらない方針を守る（2026-06-11）**: bridge の WF パッチは「入力注入(837/779)・chat_handler・字幕根治(8054→8071 cut)・口パク根治(AUDIO_PASSTHROUGH=False)・任意の VLM_BYPASS/NSFW flag」のみ。これ以外の構造改変を足さない。AUDIO_PASSTHROUGH を既定 True に戻さない（口パクを壊す＝過去の私の改変が原因）。
+- **[Hakase Bridge] 字幕根治は `8054→8071` link 1本切断のみ（`SUPPRESS_SUBTITLES`）**: `_patch_hakase_ui`/setup が `8071` の `string2` 入力 link(8054由来)を切る。VLM・音声・口パク(779→7960)を触らない。neg+VLM override 方式に戻さない（prompt 実体に台詞が入るため効かない）。top-level dangling 0 を維持（ローカル実WF検証済み）。
+- **[Hakase Bridge] VLM bypass 高速化（`VLM_BYPASS` 既定 True）の対象・分岐を変えない**: mute `_VLM_MUTE_IDS=[7863,7909,7908,7862,7912]`・英プロンプト注入先 `_PROMPT_INJECT_NODES=[842,7927]`。`_patch_hakase_ui(prompt_en=, session_id=)` で 842/7927 の text link 切断+widget 注入。`_inject_inputs` の 7860/7910 意図注入は `VLM_BYPASS=False` 時のみ。fast=英プロンプト/非fast=日本語意図の分岐を崩さない。画像認識は `chat_turn` の `img_desc_inj`（Claude Vision、`_img_desc_cache` path 単位）で維持。**fast/native どちらでも字幕なし・口パク合うを保つ**（fast=7912 mute / native=8054→8071 cut）。`VLM_BYPASS=False`(博士ネイティブ・~16分)に戻せることを保つ。`LoadAudio 779`/`LTXVReferenceAudio 7960`（声コピー本体）は mute しない。
+- **[Hakase Bridge] 音声プリセット（`AUTO_AUDIO_PRESET`）の動作を崩さない**: `_pick_preset_audio` の ffmpeg loop/trim(`-stream_loop -1 -t {dur}`)を外さない（長さ不一致で口パク/動画長ズレ）。**audio 添付はプリセットより優先**（ユーザー台詞を尊重）。空フォルダ+音声未添付は raise（無音で口が動かない動画を黙って出さない）。`_AUDIO_EXTS` は cell6(set)を共用＝`_pick_preset_audio` の endswith は `tuple(_AUDIO_EXTS)` にする（set を endswith に渡すと TypeError）。`/hakase` の `audio` は optional・chat は画像のみで生成可。VHS filename_prefix は `_patch_hakase_ui(session_id=)` で `hakase/{session}/main` に（API 経由の %date% 未展開回避）。
 - **[Hybrid Video] Discord channel secret fallback**: bridge cell 1 reads `DISCORD_CHANNEL_ID` first, then falls back to `DISCORD_CHANNEL_IDS`. `DISCORD_CHANNEL_IDS` may be comma-separated; `_channel_ok` and `_message_channel_ok` must check membership in `DISCORD_CHANNEL_IDS`, while `DISCORD_CHANNEL_ID` remains the first ID for compatibility.
 - **[Hybrid Video] Exact X workflow is still unconfirmed**: screenshots show the direction (Wan2.2 + LTX2.3-10Eros + 10S nodes), but not a complete node graph. Current implementation is a reproducible public-workflow-based validation stack.
 - **[Hybrid Video] Face LoRA support is LTX-only for now**: `/hybrid face_lora=...` expects an LTX2.3-compatible `.safetensors` under `MODELS_CACHE/loras/ltx23/face/` and inserts it after the existing LTX LoRA chain. Wan2.2 guide generation remains non-LoRA until a compatible graph is confirmed.
