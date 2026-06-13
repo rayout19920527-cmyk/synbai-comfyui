@@ -24,6 +24,8 @@ Google Colab 上で ComfyUI を起動し、ブラウザから使えるように�
 | `synbai_discord_bridge_video.ipynb` | **Discord 経由スマホ運用**（Wan 2.2 I2V 動画生成、Single / Chain / FLF） | Discord で動画生成したいとき | **L4 専用** |
 | `synbai_ltx_hakase_setup.ipynb` | **Hakase setup ノート**（参考WF `LTX23_OmniNFT_ID-LoRA_SI2V_3Pass_Qwen36VL_Hakase` をノード18パック明示clone+モデル事前DL+品質WFパッチ。モデルを Drive cache に永続+ノードを bundle 化して bridge に渡す。UI で動作確認も可） | モデル/ノードの導入・更新時 | **A100 推奨** |
 | `synbai_discord_bridge_ltx_hakase.ipynb` | **Discord Bridge — Hakase WF**（画像+台詞音声+意図で LTX 動画生成。Hermes 会話 + スラッシュ12個、画像/ハイブリッド bridge と同構造） | Discord で Hakase 動画を生成したいとき | **A100 推奨** |
+| `synbai_discord_bridge_unified_setup.ipynb` | **統合 Bridge セットアップ**（Z-Image Turbo + HiDream を 1 本の ComfyUI に。両モデル DL + 11 カスタムノード + WF JSON + bundle 化） | 統合 Bridge の初回/構成変更時 | **L4 専用** |
+| `synbai_discord_bridge_unified.ipynb` | **統合 Discord Bridge**（Z-Image Turbo × HiDream を `/engine` でチャンネル別切替。顔 LoRA は `/face` 選択。会話は現エンジンに自動ルーティング） | Z-Image と HiDream を 1 本で使い分けたいとき | **L4 専用** |
 
 **実行順 (Z-Image Turbo)**: 初回は setup → 以降は使用ノートのみ。
 **実行順 (Video Studio)**: 初回は `synbai_video_studio_setup.ipynb` → 以降は `synbai_video_studio.ipynb` のみ。
@@ -326,7 +328,11 @@ project_root/
 ├── synbai_ltx_hakase_setup.ipynb          # Hakase setup（ノード18パック明示clone+モデルDrive永続+bundle化+品質WFパッチ）
 ├── _gen_hakase_setup.py                    # synbai_ltx_hakase_setup.ipynb を生成するスクリプト（真実のソース）
 ├── synbai_discord_bridge_ltx_hakase.ipynb # Discord Bridge — Hakase WF（画像+音声+意図で動画、Hermes会話+スラッシュ12）
-└── _gen_hakase_bridge.py                   # synbai_discord_bridge_ltx_hakase.ipynb を生成するスクリプト（真実のソース）
+├── _gen_hakase_bridge.py                   # synbai_discord_bridge_ltx_hakase.ipynb を生成するスクリプト（真実のソース）
+├── synbai_discord_bridge_unified_setup.ipynb # 統合 Bridge セットアップ（Z-Image + HiDream を 1 ComfyUI に）
+├── _gen_unified_bridge_setup.py            # synbai_discord_bridge_unified_setup.ipynb を生成（真実のソース）
+├── synbai_discord_bridge_unified.ipynb     # 統合 Discord Bridge（Z-Image × HiDream を /engine 切替・/face 顔LoRA）
+└── _gen_unified_bridge.py                  # synbai_discord_bridge_unified.ipynb を生成（真実のソース）
 ```
 
 ### セットアップノート (`synbai_comfyui_setup.ipynb`) のセル構造
@@ -455,7 +461,7 @@ project_root/
 | `ANTHROPIC_API_KEY` | Anthropic API キー（将来拡張用、現在は未使用） | 任意 |
 | `OPENROUTER_API_KEY` | OpenRouter API キー（会話エンジン Hermes 4 用）。[openrouter.ai/keys](https://openrouter.ai/keys) で発行、クレジット事前入金必須 | 必須 |
 | `XAI_API_KEY` | xAI API キー（会話エンジン Grok 4 用、`/model grok` 切替時に使用）。[console.x.ai](https://console.x.ai) で発行。未設定だと `/model grok` は警告して hermes に fallback | 任意（Grok 使用時必須） |
-| `NGROK_AUTHTOKEN` | ngrok の authtoken（スワイプ検品レビュー Web 公開用）。[dashboard.ngrok.com](https://dashboard.ngrok.com) で発行。未設定だとスワイプレビューは無効化され選択ボタン投稿にフォールバック | スワイプレビュー使用時必須 |
+| `NGROK_AUTHTOKEN` | ngrok の authtoken（スワイプ検品レビュー Web 公開用）。[dashboard.ngrok.com](https://dashboard.ngrok.com) で発行。未設定だとスワイプレビューは無効化され選択ボタン投稿にフォールバック。**複数ノート同時運用時はノート（Google アカウント）ごとに別の ngrok 無料アカウントのトークンを使う**（無料枠は 1 アカウント＝同時 1 本） | スワイプレビュー使用時必須 |
 | `NGROK_DOMAIN` | ngrok の固定（static）ドメイン（任意）。ngrok ダッシュボード → Domains で 1 個予約（無料枠可、例 `your.ngrok-free.app`、`https://` なしのホスト名）。設定すると **URL が再起動しても不変**。未設定だと毎回ランダム URL | 任意（URL 固定したい場合） |
 
 **自動検品 → スワイプ Web レビュー → 自動モザイク+フォルダ分け パイプライン（2026-06-05 追加）:**
@@ -1044,6 +1050,7 @@ Hybrid guardrails:
 - **[Discord Bridge レビュー] レビュー用トンネルは ngrok（`pyngrok` + `NGROK_AUTHTOKEN`、`*.ngrok-free.app`）を使う。cloudflared/trycloudflare には戻さない**: trycloudflare anonymous は全バージョンでブラウザ 403（実機検証済み）。localhost.run も無料枠が不安定（URL 失効/未発行・再接続機構なし）だったため 2026-06-05 に ngrok へ移行。`_start_review_tunnel` は起動時 `ngrok.kill()` で旧セッション掃除（無料枠は同時 1 セッション制限）。`NGROK_AUTHTOKEN` 未設定/接続失敗時は `_review_tunnel_url=''` で `_reply_results` 選択ボタンにフォールバック。`REVIEW_PORT` を `COMFY_PORT`(8188) と衝突させない（既定 8189）。
 - **[Discord Bridge レビュー] URL 超安定化 = 固定ドメイン + ウォッチドッグ（2026-06-05）**: `NGROK_DOMAIN`（任意）が設定されていれば `_start_review_tunnel` が `ngrok.connect(..., domain=NGROK_DOMAIN)` で**再起動しても同じ URL**。ドメイン接続失敗時はランダムにフォールバック（この分岐を消さない＝タイポ/未予約で起動停止を防ぐ）。`_review_watchdog`（daemon thread、既定 45s 間隔、`get_ngrok_process`/`get_tunnels` で死活監視）が切断時に自動再接続（固定ドメインなら URL 不変で Discord 既存リンクが生き続ける）。**`finally` では `ngrok.kill()` の前に `_review_watchdog_stop = True` を立てる順序を崩さない**（崩すと watchdog が終了処理中に ngrok を蘇生させる）。watchdog は `is_alive()` で多重起動を防止。**Colab セッション自体の 12〜24h 切断は ngrok では解決不能**（真の 24/7 は RunPod/VPS 等の常時起動ホスト移行が将来の選択肢）。
 - **[Discord Bridge レビュー] ngrok 無料枠の警告ページ対策（SPA fetch の `ngrok-skip-browser-warning` ヘッダ）を外さない**: 外すと `/queue` `/verdict` `/finalize` が警告 HTML を受け取り JSON パースが壊れる。ブラウザのページ初回アクセスは「Visit Site」を 1 回タップ（cookie 後は `<img>` も素通り）。
+- **[Discord Bridge レビュー] 複数ノート同時運用は ngrok アカウントを Google アカウントごとに分ける（2026-06-12）**: ngrok 無料枠は **1 アカウント＝同時 1 セッション**。同じ `NGROK_AUTHTOKEN`（＋同じ `NGROK_DOMAIN`）を 2 つのノートで使い回すと後発側が `ERR_NGROK_334`（endpoint already online）で弾かれ、選択ボタン投稿にフォールバックする。複数同時運用するなら各 Colab（Google アカウント）の Secrets に**別々の ngrok 無料アカウントのトークン**を入れ、`NGROK_DOMAIN` は各自別か空（＝ランダム URL）にする（同一ドメインを共有しない）。`_start_review_tunnel` の except は `ERR_NGROK_334`/session-limit を検知して原因と対処を明示し、固定ドメインが取れなければランダム URL で継続する（この検知メッセージとランダムフォールバックを消さない）。1 アカウントのまま複数同時にしたい場合は ngrok 有料プランが必要。`ngrok.kill()` はローカル VM のプロセスしか掃除できず、別セッション（別 VM/旧 Colab）のリモート endpoint は掃除できない点に注意。
 - **[Discord Bridge レビュー] 画像は `_review_thumb` でローカル `/content/review_cache/` の JPEG（長辺 1080px）に変換して配信する**: Drive FUSE 上の生 PNG（1〜4MB）を直接配信すると遅い。`_h_img` の `Cache-Control: max-age=3600`（sid 単位で不変）と SPA の 3 枚先読みも維持。
 - **[Discord Bridge 検品] 文字列キーワード方式へ戻さない**: `_QA_REJECT_KW` のような issues 文字列一致ではなく、Claude に `defect_type` と `confidence` を返させる。衣類破綻は `clothing_only`（high confidence で reject 対象）、手足・指・プロポーション破綻や怪しいものは `uncertain` / low/medium confidence 等として pass。必要なら後段のスワイプレビューで人間が判断する。
 - **[Discord Bridge レビュー] `/finalize` は background task（`_finalize_review_safe`）で実行する**: `_h_finalize` で `await _finalize_review` を直接待つと、合格多数枚（最大 50）のモザイクでトンネル/ブラウザのリクエストタイムアウトを超え SPA がエラー表示になる。`sess['finalizing']` ガード + `asyncio.create_task` で即応答し、完了は Discord サマリで通知する設計を維持。
@@ -1104,6 +1111,36 @@ Hybrid guardrails:
 - **[Hybrid Video] 生成後 Vision QA は通知のみ（自動 reject/退避しない）**: 動画は重く再生成コストが高いため、`_inspect_video_frame` が high-confidence の対象破綻を検出しても Discord に警告するだけ。画像 bridge のスワイプレビュー Web サーバ・自動モザイク・approved 振り分けは動画 bridge には入れない（重い・別工程。出品前モザイクは手動）。`ENABLE_VIDEO_QA=False` で無効化可。
 - **[Hybrid Video] `/learn` `/distill` の Drive ファイルは動画専用名**: `video_learned_examples.json` / `video_distilled_knowledge.json`（画像 bridge の `learned_examples.json` / `distilled_knowledge.json` と別ファイル）。`_video_good_examples` は揮発バッファ + Drive 永続化（直近 50 件ローテート）。
 - **[Hybrid Video] Claude 4 機能は `claude-haiku-4-5-20251001` + `asyncio.to_thread`**: `video_refine_prompt`（refusal/エラー時は原文フォールバック）・`analyze_reference_image_video`・`_inspect_video_frame`・`distill_video_examples`。同期 SDK なので必ず `to_thread` 経由。`refusal` stop_reason は原文/pass にフォールバックして生成を止めない。
+
+### 統合 Discord Bridge（Z-Image Turbo × HiDream）
+
+`synbai_discord_bridge_unified.ipynb` / `synbai_discord_bridge_unified_setup.ipynb` は、既存の Z-Image bridge と HiDream bridge を **1 本の ComfyUI（8188）** に統合し、**チャンネル別に `/engine` で切替**できるノート。既存 2 本（`synbai_discord_bridge.ipynb` / `synbai_discord_bridge_hidream.ipynb`）はロールバック先として残す。
+
+| 項目 | 設計 |
+|---|---|
+| 生成方式 | **ジェネレータ `_gen_unified_bridge.py` / `_gen_unified_bridge_setup.py` が真実のソース**（`_gen_yahuoku3.py` 方式）。ノート直編集しない。Z-Image bridge をベースに HiDream エンジンを `_hd` リネームで注入する文字列変換。 |
+| アーキ | **ルーティング方式**：91KB の `chat_turn`（Z-Image）と `chat_turn_hidream` を**両方温存**し、`on_message` で `_resolve_engine(channel_id)` により振り分け。会話エンジンを 1 本にマージしない（バグ最小）。 |
+| エンジン状態 | `_engine_by_channel`（揮発）+ `_resolve_engine` + `/engine z_image\|hidream`。切替時にそのチャンネルの会話履歴 (`_get_history` / `_get_history_hd`) を clear。 |
+| 顔 LoRA | **エンジン別レジストリ `FACE_LORAS`**（cell1）+ `_face_lora_by_channel`（ネスト `{engine:name}`）+ `/face` `/face_list`。Z-Image は `generate_yahuoku → _make_yahuoku_wf(face_lora=) → _inject_trigger(face_trigger=)` に配線（file 差替＋trigger 同期、`zitpussy,`/`anus,` は常に維持）。HiDream は `_DEFAULT_FACE_LORA` を差し替え。 |
+| HiDream 注入 | HiDream cell4（WF/生成/learn/distill）+ cell5 の `_ch_ok` 直前まで（会話 infra）+ `_reply_image`（→`_reply_image_hd`）を 1 セルに注入。bot/tree/on_message/on_ready/bot.start は注入しない（Z-Image 側に一本化）。衝突は `_submit_workflow_hd` / `_drive_share_link_hd` / learn・distill 系 `_hd` 等にリネーム。 |
+| スラッシュ | Z-Image 側 + 移設 HiDream 4 個（`/generate /free /lora_add /lora_clear`）+ 新規 `/engine /face /face_list` = 計 24（名前重複なし）。`/queue /cancel /learn /distill /ref` は Z-Image 側を共用。 |
+| Drive/bundle/パス | `synbai/unified_bridge/` / `unified_bridge_bundle.tar.zst` / `/content/synbai_unified/ComfyUI`（既存名・既存 ComfyUI と非共有）。モデルは Z-Image+HiDream を 1 つの models tree に（VAE `ae.safetensors` は共用 1 ファイル）。 |
+| commit | **`COMFYUI_COMMIT="HEAD"` + テストゲート**。実機 L4 で yahuoku WF と HiDream WF の両方が成功する commit を確認後にハッシュへピン。`873de5f`/`f8acd9c40` 不可。 |
+| 既知の未完（フォローオン） | ① HiDream 生成は `_reply_image_hd` 直返信で、画像 bridge の検品→スワイプ→**自動モザイク**→approved パイプラインを通らない（出品前は `/bulk_mosaic` で手動、または将来 `_normalize_results` で汎用化）。② 顔 LoRA のチャット(NL)選択 `set_face_lora` ツールは未追加（`/face` スラッシュでカバー）。③ HiDream 顔 LoRA は `_DEFAULT_FACE_LORA` グローバルでチャンネル別でない。 |
+| 検証 | 生成後に各 code cell を `compile(..., PyCF_ALLOW_TOP_LEVEL_AWAIT)` + pyflakes（未定義名ゼロ＝`np` の文字列アノテ偽陽性のみ）+ スラッシュ名重複ゼロ + bot/on_message 単一を確認済み。**実機 runtime 検証は未実施**（Colab L4 で R1 ゲート→両エンジン生成→`/engine`/`/face` 切替）。 |
+
+してはいけないこと:
+- **[Unified Bridge] ノート直編集せず `_gen_unified_bridge.py` / `_gen_unified_bridge_setup.py` を編集して再生成する**: 末尾の `compile(..., PyCF_ALLOW_TOP_LEVEL_AWAIT)`+`json.load` 検証（IPython マジック `!`/`%` は検証時 `pass` 読み替え、top-level `await bot.start()` のため flag 必須）が通ることを確認。setup と bridge の cell1 共有設定（`DRIVE_KIND`/`PROJECT_DIR`/`COMFY_DIR`/`BUNDLE_NAME`）を必ず一致させる。
+- **[Unified Bridge] ルーティング方式を「単一 chat_turn にマージ」へ作り替えない**: `chat_turn`（Z-Image）と `chat_turn_hidream`（HiDream）は別物として温存し `on_message` で `_resolve_engine` 振り分け。マージすると 91KB の実績エンジンを壊すリスク。`_engine_by_channel`/`_resolve_engine` を単一固定に戻さない。
+- **[Unified Bridge] HiDream 注入の `_hd` リネームを崩さない / bot 部を二重注入しない**: HiDream cell5 の `_ch_ok` 以降（intents/bot/tree/on_message/on_ready/bot.start）は注入しない（Z-Image 側に一本化）。`_submit_workflow`→`_submit_workflow_hd` 等の衝突リネーム一覧（`_gen_unified_bridge.py` の `RENAMES`）を削らない。learn/distill の Drive ファイルはエンジン別（`learned_examples.json` vs `hidream_*`）を維持。
+- **[Unified Bridge] 顔 LoRA 配線（cell4 の face_lora）を消さない**: `_make_yahuoku_wf(face_lora=)` の file 差替と `_inject_trigger(face_trigger=)` の trigger 同期はセット。`zitpussy,`/`anus,`（Node46 トリガー）を常に残す分岐を消さない。`FACE_LORAS` のエンジン別構造・`_face_lora_by_channel` のネスト `{engine:name}`（エンジン間漏れ防止）を単層に潰さない。
+- **[Unified Bridge] Drive/bundle/ComfyUI を既存ノートと共有しない**: `synbai/unified_bridge/` / `unified_bridge_bundle.tar.zst` / `/content/synbai_unified/ComfyUI`。`comfyui_bundle.tar.zst`/`hidream_bundle.tar.zst`/`/content/ComfyUI` を再利用しない。8188 ポート排他。
+- **[Unified Bridge] `COMFYUI_COMMIT` を実機確認前にピンしない / `873de5f` にしない**: Z-Image(lumina2/Qwen3) と HiDream(QuadrupleCLIPLoader) の両ノードを持つ新しめ commit が必要。`873de5f` は HiDream ノード無し、`f8acd9c40` は comfy_aimdo バグ。HEAD で実機検証→成功ハッシュをピン。
+- **[Unified Bridge] HiDream 生成エラーを握り潰さない（2026-06-12 修正）**: `_execute_tool_hd` の `generate_hidream` は失敗時に例外を投げず error 文字列を return するが、`chat_turn_hidream` は生成ツール後「1ターン1生成」で即 `break` するためその文字列を Discord に送らず**「⏳ の後 沈黙」＝無反応**になっていた。修正として generate ループを try/except 化し失敗を `❌ HiDream 生成失敗: …` で必ず送信、加えて `on_message` のエンジン分岐を try/except 化し `❌ 会話エラー…` を送信。この 2 つの try/except を消さない（消すと無反応バグ再発）。HiDream 生成失敗の真因は通常 **HiDream モデル未配置（`synbai/unified_bridge/ComfyUI/models/` に diffusion/text_encoders/vae が無い）** か **R1 commit に HiDream ノードが無い**で、このエラー表示で切り分ける。
+- **[Unified Bridge] HiDream 画像パスは `output_dir`（=`OUTPUT_BASE/{today}`）で組む（2026-06-12 実機修正）**: ComfyUI は cell3 で `--output-directory {OUTPUT_BASE}/{today}` 起動するため、`_wait_for_completion_image_hd` のフォールバックパスを `OUTPUT_BASE/...` → `output_dir/...`（Z-Image cell5 と同じ）に修正。`OUTPUT_BASE` 直下で組むと **「画像ファイルがありません」**になる。`output_dir` を `OUTPUT_BASE` に戻さない。
+- **[Unified Bridge] HiDream 会話の tool_call タグ無し JSON を拾う（2026-06-12 実機修正）**: Hermes が `generate_hidream` を `<tool_call>` タグ無しの生 JSON で出力し `_parse_hermes_tool_calls_hd` が拾えず**「会話で⏳が出ず生成されない」**実機バグ。対策 3 点を消さない: ① パーサに裸 JSON フォールバック（最初の `{` から `_try_parse_one_hd` の Extra-data 分割で本体抽出、`"name"`+`"arguments"` 条件）② `_strip_tool_calls_hd` で本文から裸 JSON 除去 ③ few-shot に「必ず `<tool_call>` で囲む・提案/選択肢禁止・即 generate_hidream」追加。HiDream 初回生成はモデルロード（TE 13.8GB+diffusion）で数分（コールドロード遅延）＝待てば出る。
+- **[Unified Bridge] LoRA はファイル名選択 + トリガーマップ（2026-06-13）**: `FACE_LORAS`（登録名方式）を廃し、cell1 の **`LORA_TRIGGERS`（filename→trigger）** + `_lora_by_channel`（ch→{engine:{file,strength}}）+ ヘルパー（`_list_lora_files`/`_match_lora_file` 部分一致最短/`_resolve_lora_trigger` 完全or stem/`_set_channel_lora`/`_get_channel_lora`/`_engine_face_lora`）に一般化。**`/lora <ファイル名|一部> [strength]`** と **`/lora_list`** で loras フォルダの .safetensors をチャンネル・エンジン別に選択。選択 LoRA が `LORA_TRIGGERS` に在ればプロンプトへトリガー自動注入。Z-Image は `_make_yahuoku_wf(face_lora=)`（node33 file 差替+`_inject_trigger`、zitpussy/anus 維持）、HiDream は `generate_image_discord(face_lora=)`（LoRA チェーン先頭に追加 + trigger をプロンプト注入、`_execute_tool_hd` が channel の選択を解決して渡す＝HiDream も per-channel 化）。**hiyori_n01**(HiDream 顔)は `LORA_TRIGGERS` にキー=実ファイル名・値=`hiyori_n01` で登録（既定キー `hiyori_n01.safetensors` はユーザーが実ファイル名へ要変更）。`/face`/`/face_list`/`FACE_LORAS`/`_face_*` には戻さない。
+- **[Unified Bridge] 自動モザイク楕円は最小限（2026-06-13）**: `MOSAIC_CONFIG['ellipse_scale']` を `1.25`→**`1.05`**（陰部を覆う最小限）。陰部がはみ出すなら cell1 で微増。`mask_shape="ellipse"`/`blur_passes` 等は不変。
 
 ## 今後の拡張候補 (アイデア)
 
