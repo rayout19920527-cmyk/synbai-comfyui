@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """synbai_discord_bridge_unified.ipynb を生成するジェネレータ（真実のソース）。
 
 Z-Image Turbo bridge をベースに HiDream エンジンを注入し、チャンネル別にエンジン切替できる
@@ -83,10 +83,7 @@ c1 = repl_once(c1, '# ★ synbai_comfyui_setup.ipynb のセル1 と DRIVE 設定
 c1 = repl_once(c1, 'PROJECT_DIR       = "SYNBAI_ComfyUI"   # 既存ノートと同じ値にする',
                'PROJECT_DIR       = "synbai/unified_bridge"   # 統合 setup と同じ値にする')
 c1 = repl_all(c1, '/content/ComfyUI', UNI)
-# 【2026-06-13】自動モザイクの楕円を「陰部を覆う最小限」に縮小（旧 1.25 は大きすぎ）
-c1 = repl_once(c1,
-               '1.25,         # 楕円半径を BBox の何倍にするか（陰部を完全に覆う）',
-               '1.05,         # 楕円半径を BBox の何倍にするか（陰部を覆う最小限・旧 1.25）')
+# 【2026-06-14】ellipse_scale は base R1-R4 パッチで 0.70 に縮小済み → override 不要
 
 ENGINE_FACE_BLOCK = r'''
 
@@ -199,30 +196,21 @@ c3 = repl_once(c3,
 # ====================================================================
 c4 = Z4
 c4 = repl_all(c4, '/content/ComfyUI', UNI)
-# T1: _make_yahuoku_wf に face_lora 引数
+# T1: _make_yahuoku_wf に face_lora 引数（R1-R4 で control_image 追加済み → その後に face_lora を足す）
 c4 = repl_once(c4,
-               'def _make_yahuoku_wf(variant: int, costume: str, pose: str, *, tuning: dict = None, scene_type: str = "solo")',
-               'def _make_yahuoku_wf(variant: int, costume: str, pose: str, *, tuning: dict = None, scene_type: str = "solo", face_lora: dict = None)')
-# T3: _inject_trigger 署名
-c4 = repl_once(c4,
-               '    def _inject_trigger(prefix: str, variant: int) -> str:',
-               '    def _inject_trigger(prefix: str, variant: int, face_trigger: str = None) -> str:')
-# T3b: _inject_trigger 本体（face_trigger 指定時は顔 trigger + zitpussy/anus のみ）
-c4 = repl_once(c4,
-               '        triggers = _TRIGGERS[variant]\n',
-               '        if face_trigger:\n'
-               "            triggers = [face_trigger] + [t for t in _TRIGGERS[variant] if t in ('zitpussy,', 'anus,')]\n"
-               '        else:\n'
-               '            triggers = _TRIGGERS[variant]\n')
+               'def _make_yahuoku_wf(variant: int, costume: str, pose: str, *, tuning: dict = None, scene_type: str = "solo", control_image=None)',
+               'def _make_yahuoku_wf(variant: int, costume: str, pose: str, *, tuning: dict = None, scene_type: str = "solo", control_image=None, face_lora: dict = None)')
+# T3: _inject_trigger 署名 — R1-R4 で scene_type + face_trigger 追加済み → 変換不要（no-op）
+# T3b: _inject_trigger 本体 — R1-R4 で list() + face_trigger ロジック追加済み → 変換不要（no-op）
 # T5: variant3 subject 強制 prepend を顔選択に同期
 c4 = repl_once(c4,
                "        if variant == 3 and not _subj.startswith('jp_idol_kira,'):\n            _subj = 'jp_idol_kira, ' + _subj\n",
                "        _face_tok = (face_lora.get('trigger') if face_lora else None) or ('jp_idol_kira,' if variant == 3 else None)\n"
                "        if _face_tok and not _subj.startswith(_face_tok):\n            _subj = _face_tok + ' ' + _subj\n")
-# T4: _inject_trigger 呼び出しに face_trigger
+# T4: _inject_trigger 呼び出しに face_trigger（R1-R4 で scene_type 追加済み → その後に face_trigger を足す）
 c4 = repl_once(c4,
-               '    prefix = _inject_trigger(prefix, variant)\n',
-               "    prefix = _inject_trigger(prefix, variant, face_trigger=(face_lora.get('trigger') if face_lora else None))\n")
+               '    prefix = _inject_trigger(prefix, variant, scene_type)\n',
+               "    prefix = _inject_trigger(prefix, variant, scene_type, face_trigger=(face_lora.get('trigger') if face_lora else None))\n")
 # T2: lora33 のファイルを顔選択で差し替え
 c4 = repl_once(c4,
                "    lora33 = ('jp_idol_kira01_epoch_1.safetensors' if variant == 3\n              else 'ARWD4NWVYN3X92W0YH5G7RWQS0.safetensors')\n",
@@ -234,10 +222,13 @@ c4 = repl_once(c4,
 # ====================================================================
 c5 = Z5
 c5 = repl_all(c5, '/content/ComfyUI', UNI)
-# generate_yahuoku の本体 _make_yahuoku_wf 呼び出しに顔 LoRA を渡す（channel_id がスコープにある呼び出しのみ）
+# generate_yahuoku の本体 _make_yahuoku_wf 呼び出しに顔 LoRA を渡す（R1-R4 で tuning + control_image 追加済み → face_lora を末尾に足す）
 c5 = repl_once(c5,
-               'wf = _make_yahuoku_wf(variant, costume, pose, scene_type=scene_type)',
-               "wf = _make_yahuoku_wf(variant, costume, pose, scene_type=scene_type, face_lora=_engine_face_lora(channel_id, 'z_image'))")
+               'wf = _make_yahuoku_wf(variant, costume, pose, scene_type=scene_type,\n'
+               '                              tuning=_eff, control_image=_get_pose(channel_id))',
+               "wf = _make_yahuoku_wf(variant, costume, pose, scene_type=scene_type,\n"
+               "                              tuning=_eff, control_image=_get_pose(channel_id),\n"
+               "                              face_lora=_engine_face_lora(channel_id, 'z_image'))")
 
 # 【2026-06-13】会話コヒーレンス（Z-Image）: 質問に答える・捏造禁止・生成は指示時のみ・提案は控えめ
 c5 = repl_once(c5,
@@ -412,6 +403,21 @@ HID_ENGINE = repl_once(HID_ENGINE,
     "    '・次の提案は最大1行・控えめに。連発や選択肢列挙はしない。\\n'\n"
     "    '\\n'\n")
 
+# 【2026-06-19】HiDream chat_turn の _full_system にも自動ビジュアル蒸留 + 市場リサーチを注入
+HID_ENGINE = repl_once(HID_ENGINE,
+    "            _full_system = (_CHAT_SYSTEM_HD\n"
+    "                            + (_distill_inject_hd if _distill_inject_hd else '')\n"
+    "                            + (_learn_inject_hd   if _learn_inject_hd   else '')\n"
+    "                            + extra_system)",
+    "            _visual_distill_inject = _format_visual_distilled_for_injection()\n"
+    "            _market_inject = _format_market_for_injection()\n"
+    "            _full_system = (_CHAT_SYSTEM_HD\n"
+    "                            + (_distill_inject_hd if _distill_inject_hd else '')\n"
+    "                            + (_learn_inject_hd   if _learn_inject_hd   else '')\n"
+    "                            + (_visual_distill_inject if _visual_distill_inject else '')\n"
+    "                            + (_market_inject if _market_inject else '')\n"
+    "                            + extra_system)")
+
 # user 顔 LoRA を Drive → models/loras にコピー + USER_LORAS 構築（hd の _copy_user_loras 相当）
 HID_TAIL = r'''
 
@@ -448,21 +454,14 @@ c_diag = repl_all(c_diag, '/content/comfyui_discord.log', '/content/comfyui_unif
 c8 = Z7
 c8 = repl_all(c8, '/content/ComfyUI', UNI)
 c8 = repl_all(c8, '/content/comfyui_discord.log', '/content/comfyui_unified.log')
-# on_message ルーティング（エンジン別 chat_turn）
+# on_message ルーティング（エンジン別 chat_turn）— R1-R4 で message.content→_text に変更済み
+# base は既に try: async with message.channel.typing(): で囲んでいるので、内側の await 行だけ差し替え
 c8 = repl_once(c8,
-               '        await chat_turn(message.content, message.channel, message.channel.id)',
-               '        try:\n'
+               '            await chat_turn(_text, message.channel, message.channel.id)',
                '            if _resolve_engine(message.channel.id) == \'hidream\':\n'
-               '                await chat_turn_hidream(message.content, message.channel, message.channel.id)\n'
+               '                await chat_turn_hidream(_text, message.channel, message.channel.id)\n'
                '            else:\n'
-               '                await chat_turn(message.content, message.channel, message.channel.id)\n'
-               '        except Exception as _e_chat:\n'
-               '            import traceback as _tb_chat\n'
-               '            print(_tb_chat.format_exc(), flush=True)\n'
-               '            try:\n'
-               '                await message.channel.send(f\'❌ 会話エラー（{_resolve_engine(message.channel.id)}）: {str(_e_chat)[:300]}\')\n'
-               '            except Exception:\n'
-               '                pass')
+               '                await chat_turn(_text, message.channel, message.channel.id)')
 
 NEW_COMMANDS = r'''
 

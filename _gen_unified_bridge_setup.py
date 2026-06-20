@@ -100,6 +100,7 @@ CUSTOM_NODES = [
     "https://github.com/chflame163/ComfyUI_LayerStyle",
     "https://github.com/Fannovel16/comfyui_controlnet_aux",
     "https://github.com/Acly/comfyui-inpaint-nodes",
+    "https://github.com/Jonseed/ComfyUI-Detail-Daemon",         # Detail Daemon（解剖ディテール / 低 cfg 追従↑）
     "https://github.com/rgthree/rgthree-comfy",
     "https://github.com/cubiq/ComfyUI_essentials",
     "https://github.com/WASasquatch/was-node-suite-comfyui",     # Text Concatenate (yahuoku WF)
@@ -138,6 +139,40 @@ MODELS = {
              "dest": "text_encoders/t5xxl_fp8_e4m3fn_scaled.safetensors"},
             {"url": "https://huggingface.co/Comfy-Org/HiDream-I1_ComfyUI/resolve/main/split_files/text_encoders/llama_3.1_8b_instruct_fp8_scaled.safetensors",
              "dest": "text_encoders/llama_3.1_8b_instruct_fp8_scaled.safetensors"},
+        ],
+    },
+    # ── 🔞 NSFW 特化 Z-Image チェックポイント（差替の本命）。bridge cell4 _DIFFUSION_MODEL と一致 ──
+    # Civitai mature/login-gated。enabled=True にするなら url を埋め CIVITAI_TOKEN を設定（または手動 Drive 配置）。
+    "zimage_nsfw": {
+        "enabled": False,
+        "type": "separated",
+        "description": "Z-Image Turbo NSFW [ZiT] (UNET 単体・差替ベース)",
+        "files": [
+            {"url": "https://civitai.com/api/download/models/REPLACE_WITH_VERSION_ID",
+             "dest": "diffusion_models/zImageTurboNSFW_90.safetensors"},
+        ],
+    },
+    # ── 🔞 男性器 LoRA(uncutpenis) / 爆乳スライダー LoRA。手動 Drive 配置(loras/)でも可 ──
+    "zit_adult_loras": {
+        "enabled": False,
+        "type": "lora",
+        "description": "uncutpenis(男性器) + Breast-Slider(爆乳) LoRA",
+        "files": [
+            {"url": "https://civitai.com/api/download/models/REPLACE_WITH_VERSION_ID",
+             "dest": "loras/uncutpenis_ZIT_v4.2.safetensors"},
+            {"url": "https://civitai.com/api/download/models/REPLACE_WITH_VERSION_ID",
+             "dest": "loras/(ZIT)_Breast-Slider.safetensors"},
+        ],
+    },
+    # ── ControlNet union（体位強制・ZImageFunControlnet 用）→ model_patches/ ──
+    # ★ HF repo の実ファイル名を確認し URL を合わせること。bridge cell4 _CONTROLNET_UNION と一致必須。
+    "zimage_controlnet_union": {
+        "enabled": True,
+        "type": "controlnet",
+        "description": "Z-Image Turbo Fun ControlNet Union 2.1 (体位/depth/canny)",
+        "files": [
+            {"url": "https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union/resolve/main/Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors",
+             "dest": "model_patches/Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors"},
         ],
     },
 }
@@ -199,7 +234,7 @@ if gc.returncode != 0:
 print(f'📌 Commit fixed: {COMFYUI_COMMIT}')
 
 # モデルサブフォルダ作成（Drive 側）
-for sub in ['diffusion_models', 'text_encoders', 'vae', 'checkpoints', 'loras', 'clip', 'ultralytics']:
+for sub in ['diffusion_models', 'text_encoders', 'vae', 'checkpoints', 'loras', 'clip', 'ultralytics', 'model_patches']:
     os.makedirs(f'{MODELS_DIR}/{sub}', exist_ok=True)
 os.makedirs(USER_LORA_DIR, exist_ok=True)
 
@@ -251,8 +286,16 @@ if subprocess.run(['which', 'aria2c'], capture_output=True).returncode != 0:
     print('✅ aria2 インストール完了')
 
 models_root = MODELS_DIR
-for sub in ['diffusion_models', 'text_encoders', 'vae', 'checkpoints', 'loras', 'clip']:
+for sub in ['diffusion_models', 'text_encoders', 'vae', 'checkpoints', 'loras', 'clip', 'model_patches']:
     os.makedirs(f'{models_root}/{sub}', exist_ok=True)
+
+# Civitai mature/login-gated モデル用トークン（任意）。設定時は aria2 に Authorization ヘッダ付与。
+CIVITAI_TOKEN = ''
+try:
+    from google.colab import userdata as _ud
+    CIVITAI_TOKEN = _ud.get('CIVITAI_TOKEN') or ''
+except Exception:
+    CIVITAI_TOKEN = os.environ.get('CIVITAI_TOKEN', '')
 
 def dl(url, dest):
     full = f'{models_root}/{dest}'
@@ -264,12 +307,15 @@ def dl(url, dest):
         print(f'   ⏭️  {fname} ({os.path.getsize(full)//1024//1024} MB)')
         return
     print(f'   🔁 再開: {fname}' if (os.path.exists(full) and os.path.exists(aria2_tmp)) else f'   🔽 {fname}')
-    rc = subprocess.run([
+    _cmd = [
         'aria2c', '-x', '16', '-s', '16', '-k', '1M',
         '--summary-interval=15', '--console-log-level=warn',
         '--continue=true', '--allow-overwrite=true', '--auto-file-renaming=false',
-        '-d', d, '-o', fname, url
-    ]).returncode
+    ]
+    if CIVITAI_TOKEN and 'civitai.com' in url:
+        _cmd += ['--header', f'Authorization: Bearer {CIVITAI_TOKEN}']
+    _cmd += ['-d', d, '-o', fname, url]
+    rc = subprocess.run(_cmd).returncode
     if rc != 0:
         print(f'   ⚠️  aria2 exit={rc} — {fname} (再実行で続きから DL)')
 
@@ -287,7 +333,7 @@ print('🔍 YOLO モデル DL...')
 try:
     from huggingface_hub import hf_hub_download as _hf_dl
     import shutil as _shutil_y
-    for _fn, _sub in [('face_yolov8m.pt', 'bbox'), ('person_yolov8m-seg.pt', 'segm')]:
+    for _fn, _sub in [('face_yolov8m.pt', 'bbox'), ('person_yolov8m-seg.pt', 'segm'), ('hand_yolov8s.pt', 'bbox')]:
         _dst_dir = os.path.join(models_root, 'ultralytics', _sub)
         os.makedirs(_dst_dir, exist_ok=True)
         _dst = os.path.join(_dst_dir, _fn)
