@@ -84,6 +84,8 @@ c1 = repl_once(c1, '# ★ synbai_comfyui_setup.ipynb のセル1 と DRIVE 設定
 c1 = repl_once(c1, 'PROJECT_DIR       = "SYNBAI_ComfyUI"   # 既存ノートと同じ値にする',
                'PROJECT_DIR       = "synbai/unified_bridge"   # 統合 setup と同じ値にする')
 c1 = repl_all(c1, '/content/ComfyUI', UNI)
+# 【2026-07-14】連載（キャラIP）モード撤去 → 選択保存は日付フォルダに固定（auto-title 無効化）
+c1 = repl_once(c1, 'ENABLE_AUTO_TITLE   = True', 'ENABLE_AUTO_TITLE   = False')
 # 【2026-06-14】ellipse_scale は base R1-R4 パッチで 0.70 に縮小済み → override 不要
 
 ENGINE_FACE_BLOCK = r'''
@@ -102,24 +104,9 @@ _engine_by_channel = {}                       # channel_id -> 'z_image' | 'krea2
 def _resolve_engine(channel_id):
     return _engine_by_channel.get(channel_id, _DEFAULT_ENGINE)
 
-# === キャラ IP モード（連載キャラの固定運用・2026-07-02）===
-# 別の顔を並行で立てない（資産分散）方針。1 キャラ = 設定を固定し、
-# 全生成を「そのキャラの日常の 1 シーン」として量産する。ここはユーザーが自由に編集する。
-# appearance_canon_en は Vol.0 テスト生成で顔/体型が固まってから英語で追記（空なら注入しない）。
-# 顔 LoRA は /chara では自動セットしない（2026-07-03 ユーザー指示）→ /lora で手動選択する。
-CHARACTER_PROFILES = {
-    'kira': {
-        'name': 'きら',
-        'age': 22,
-        'job': 'カフェ店員（平日）',
-        'personality': '人懐っこい甘えん坊で押しに弱い。最近は地雷系ファッションに憧れて休日は系統がブレる。一人暮らし 1K。',
-        'appearance_canon_en': '',   # 例: 'slim petite build, small breasts, black inner-curl bob with blunt bangs'（空なら注入しない）
-        'krea2_age': 22,
-        'series_title': '日常グラビア',
-    },
-}
-_character_by_channel = {}   # channel_id -> CHARACTER_PROFILES のキー（揮発・チャンネル別）
-_series_vol_by_channel = {}  # channel_id -> 連載の巻数 int（揮発・/vol で手動更新）
+# === 連載（キャラIP）モードは 2026-07-14 に撤去（CHARACTER_PROFILES / /chara / /vol / プロフィール注入 / 出品タイトルフォルダ）。
+# 選択保存は日付フォルダ（approved/{date}/{variant}/）に固定。きら本人の生成は顔 LoRA `/lora kira-krea2-face`
+# （下の LORA_TRIGGERS に残す）で継続可能。連載モードを再追加しないこと。===
 
 # === LoRA トリガーマップ（既知 LoRA のトリガー語。選択時にプロンプトへ自動注入）===
 # キー = loras フォルダの .safetensors ファイル名 / 値 = トリガー語（末尾カンマ推奨）。
@@ -248,9 +235,10 @@ c3 = Z3
 c3 = repl_all(c3, '%cd /content/ComfyUI', f'%cd {UNI}')
 c3 = repl_all(c3, '/content/ComfyUI', UNI)
 c3 = repl_all(c3, '/content/comfyui_discord.log', '/content/comfyui_unified.log')
+# 信頼#A で cell3 の launch を _launch_comfy() に関数化（`] + vram_args` → 8スペース字下げ + `] + _va`）したため、アンカーも同期更新（2026-07-14）
 c3 = repl_once(c3,
-               "    '--listen', '127.0.0.1',\n    '--port', str(COMFY_PORT),\n] + vram_args",
-               "    '--listen', '0.0.0.0',\n    '--port', str(COMFY_PORT),\n    '--enable-cors-header', '*',\n] + vram_args")
+               "        '--listen', '127.0.0.1',\n        '--port', str(COMFY_PORT),\n    ] + _va",
+               "        '--listen', '0.0.0.0',\n        '--port', str(COMFY_PORT),\n        '--enable-cors-header', '*',\n    ] + _va")
 
 # cloudflared → localhost.run に置換 (CLAUDE.md 準拠: *.lhr.life + threading.Event URL 同期)
 # PART 1: cloudflared 定義 → localhost.run グローバル + URL regex
@@ -501,74 +489,31 @@ c5 = repl_once(c5,
     "            except (ValueError, TypeError):\n"
     "                pass\n")
 
-# [キャラIP] /chara・/vol をセッション永続化（保存）。engine_by_channel の隣に追加。
+# [連載モード撤去 2026-07-14] /chara・/vol のセッション永続化は削除（下の LoRA/checkpoint 永続化のアンカーは engine_by_channel へ張り替え済み）。
+
+# [LoRA/checkpoint 永続化] /lora 選択（_lora_by_channel）と Krea2 checkpoint をセッション永続化（保存）。
+# engine_by_channel の隣に追加（連載モード撤去でアンカーを engine_by_channel へ張り替え・2026-07-14）。これが無いと Colab 再起動で LoRA/checkpoint 選択が無言で消える。
 c5 = repl_once(c5,
     "            'engine_by_channel': {str(k): v for k, v in globals().get('_engine_by_channel', {}).items()},\n",
     "            'engine_by_channel': {str(k): v for k, v in globals().get('_engine_by_channel', {}).items()},\n"
-    "            'character_by_channel': {str(k): v for k, v in globals().get('_character_by_channel', {}).items()},\n"
-    "            'series_vol_by_channel': {str(k): int(v) for k, v in globals().get('_series_vol_by_channel', {}).items()},\n")
-# [キャラIP] /chara・/vol 復元（ロード）。engine_by_channel ロードブロックの直後に追加。
-c5 = repl_once(c5,
-    "    _ebc = globals().get('_engine_by_channel')\n"
-    "    if _ebc is not None:\n"
-    "        for cid_str, eng in state.get('engine_by_channel', {}).items():\n"
-    "            try:\n"
-    "                if eng in ('z_image', 'krea2'):\n"
-    "                    _ebc[int(cid_str)] = eng\n"
-    "            except (ValueError, TypeError):\n"
-    "                pass\n",
-    "    _ebc = globals().get('_engine_by_channel')\n"
-    "    if _ebc is not None:\n"
-    "        for cid_str, eng in state.get('engine_by_channel', {}).items():\n"
-    "            try:\n"
-    "                if eng in ('z_image', 'krea2'):\n"
-    "                    _ebc[int(cid_str)] = eng\n"
-    "            except (ValueError, TypeError):\n"
-    "                pass\n"
-    "    _cbc = globals().get('_character_by_channel')\n"
-    "    _cprofs = globals().get('CHARACTER_PROFILES', {})\n"
-    "    if _cbc is not None:\n"
-    "        for cid_str, key in state.get('character_by_channel', {}).items():\n"
-    "            try:\n"
-    "                if key in _cprofs:\n"
-    "                    _cbc[int(cid_str)] = key\n"
-    "            except (ValueError, TypeError):\n"
-    "                pass\n"
-    "    _svc = globals().get('_series_vol_by_channel')\n"
-    "    if _svc is not None:\n"
-    "        for cid_str, vol in state.get('series_vol_by_channel', {}).items():\n"
-    "            try:\n"
-    "                _v = int(vol)\n"
-    "                if _v >= 0:\n"
-    "                    _svc[int(cid_str)] = _v\n"
-    "            except (ValueError, TypeError):\n"
-    "                pass\n")
-
-# [LoRA/checkpoint 永続化] /lora 選択（_lora_by_channel）と Krea2 checkpoint をセッション永続化（保存）。
-# series_vol_by_channel の隣に追加。これが無いと Colab 再起動で LoRA/checkpoint 選択が無言で消える。
-c5 = repl_once(c5,
-    "            'series_vol_by_channel': {str(k): int(v) for k, v in globals().get('_series_vol_by_channel', {}).items()},\n",
-    "            'series_vol_by_channel': {str(k): int(v) for k, v in globals().get('_series_vol_by_channel', {}).items()},\n"
     "            'unified_lora_by_channel': {str(cid): {eng: dict(v) for eng, v in d.items()} for cid, d in globals().get('_lora_by_channel', {}).items()},\n"
     "            'krea2_checkpoint_by_channel': {str(cid): v for cid, v in globals().get('_krea2_checkpoint_by_channel', {}).items()},\n")
-# [LoRA/checkpoint 永続化] 復元（ロード）。series_vol ロードブロックの直後に実在検証付きで復元。
+# [LoRA/checkpoint 永続化] 復元（ロード）。engine_by_channel ロードブロックの直後に実在検証付きで復元（連載モード撤去でアンカー張り替え・2026-07-14）。
 c5 = repl_once(c5,
-    "    _svc = globals().get('_series_vol_by_channel')\n"
-    "    if _svc is not None:\n"
-    "        for cid_str, vol in state.get('series_vol_by_channel', {}).items():\n"
+    "    _ebc = globals().get('_engine_by_channel')\n"
+    "    if _ebc is not None:\n"
+    "        for cid_str, eng in state.get('engine_by_channel', {}).items():\n"
     "            try:\n"
-    "                _v = int(vol)\n"
-    "                if _v >= 0:\n"
-    "                    _svc[int(cid_str)] = _v\n"
+    "                if eng in ('z_image', 'krea2'):\n"
+    "                    _ebc[int(cid_str)] = eng\n"
     "            except (ValueError, TypeError):\n"
     "                pass\n",
-    "    _svc = globals().get('_series_vol_by_channel')\n"
-    "    if _svc is not None:\n"
-    "        for cid_str, vol in state.get('series_vol_by_channel', {}).items():\n"
+    "    _ebc = globals().get('_engine_by_channel')\n"
+    "    if _ebc is not None:\n"
+    "        for cid_str, eng in state.get('engine_by_channel', {}).items():\n"
     "            try:\n"
-    "                _v = int(vol)\n"
-    "                if _v >= 0:\n"
-    "                    _svc[int(cid_str)] = _v\n"
+    "                if eng in ('z_image', 'krea2'):\n"
+    "                    _ebc[int(cid_str)] = eng\n"
     "            except (ValueError, TypeError):\n"
     "                pass\n"
     "    _lbc = globals().get('_lora_by_channel')\n"
@@ -633,7 +578,7 @@ c5 = repl_once(c5,
     "        for _q in _fq:\n"
     "            _rsp = await _asyncio.to_thread(\n"
     "                _gc.chat.completions.create,\n"
-    "                model=globals().get('GROK_MODEL_VIDEO', 'grok-4'),\n"
+    "                model=globals().get('GROK_MODEL_VIDEO', 'grok-4.5'),\n"
     "                max_tokens=900,\n"
     "                messages=[{'role': 'user', 'content': ('ウェブを検索して回答してください。検索クエリ: ' + _q + '。実在の日本のプチプラブランドで今リアルに流行っている普段着コーデを8件、「トップス(素材・色)+ボトムス(素材・色)+小物+足元+季節/シーン」の1行セットで、コスプレでないリアルな日常着として簡潔に列挙してください。')}]\n"
     "            )\n"
@@ -654,24 +599,20 @@ c5 = repl_once(c5,
     "    _market_cache['jp_adult_market'] = jp_market\n",
     "    _market_cache['jp_adult_market'] = jp_market\n"
     "    _market_cache['fashion_trends'] = fashion\n")
-# C: 注入に【リアル流行プチプラコーデ】セクションを追加（combined 空でも fashion 単独で注入）
+# C: 注入に【リアル流行プチプラコーデ】セクションを追加（base v2 の _format_market_for_injection 末尾に fashion を差し込む。2026-07-14 実売リサーチ v2 対応）
 c5 = repl_once(c5,
-    "    combined = _market_cache.get('combined_insights', '')\n"
-    "    if not combined:\n"
-    "        return ''\n"
-    "    return (\n"
-    "        chr(10) + '【アダルト市場リサーチ（自動取得・Civitai + ヤフオク/FANZA/DLsite）】' + chr(10)\n"
-    "        + combined[:800] + chr(10)\n"
-    "    )\n",
-    "    combined = _market_cache.get('combined_insights', '')\n"
-    "    out = ''\n"
+    "    combined = (globals().get('_market_cache', {}) or {}).get('combined_insights', '')\n"
     "    if combined:\n"
-    "        out += chr(10) + '【アダルト市場リサーチ（自動取得・Civitai + ヤフオク/FANZA/DLsite）】' + chr(10) + combined[:800] + chr(10)\n"
-    "    _ft = _market_cache.get('fashion_trends') or {}\n"
+    "        _out += chr(10) + '【市場トレンド（Civitai + Web・二次情報）】' + chr(10) + combined[:400] + chr(10)\n"
+    "    return _out\n",
+    "    combined = (globals().get('_market_cache', {}) or {}).get('combined_insights', '')\n"
+    "    if combined:\n"
+    "        _out += chr(10) + '【市場トレンド（Civitai + Web・二次情報）】' + chr(10) + combined[:400] + chr(10)\n"
+    "    _ft = (globals().get('_market_cache', {}) or {}).get('fashion_trends') or {}\n"
     "    _coords = _ft.get('coords') or []\n"
     "    if _coords:\n"
-    "        out += chr(10) + '【リアル流行プチプラコーデ（ネット自動取得・実在ブランド準拠）】' + chr(10) + (chr(10).join(_coords))[:1000] + chr(10) + '↑これらの実在トレンドコーデを最優先で衣装に反映（コスプレ調にしない・素材と色を具体化）。' + chr(10)\n"
-    "    return out\n")
+    "        _out += chr(10) + '【リアル流行プチプラコーデ（ネット自動取得・実在ブランド準拠）】' + chr(10) + (chr(10).join(_coords))[:1000] + chr(10) + '↑これらの実在トレンドコーデを最優先で衣装に反映（コスプレ調にしない・素材と色を具体化）。' + chr(10)\n"
+    "    return _out\n")
 
 # ====================================================================
 # CELL 6 (Krea2 Turbo エンジン) — self-contained
@@ -1295,8 +1236,7 @@ _SCENE_POOL_SEED = [
 ]
 
 def _scene_char_key(channel_id):
-    _c = _character_by_channel.get(channel_id) if globals().get('_character_by_channel') else None
-    return _c or 'default'
+    return 'default'   # 連載/キャラモード撤去（2026-07-14）＝シチュ・ストックは全チャンネル共有プール
 
 def _scene_pool_path(char):
     _b = globals().get('OUTPUT_BASE')
@@ -1553,7 +1493,7 @@ _CHAT_SYSTEM_KREA2 = (
     '  ③ ユーザーが「ソフトで」「着衣で」「健全に」と明示したときだけ solo 着衣グラビアに留める。\n'
     '\n'
     '【日常アダルトシーン（生活導線・おまかせの主軸）】\n'
-    '・狙い: 「彼女（きら）との生活」をそのまま想像できる、日常の延長のフルアダルト。スタジオ感を出さず生活の一場面として描く。以下の回転プールから毎回違うものを選び、濃淡（半脱ぎ→全裸→自慰→pov→挿入）も件ごとに散らす。\n'
+    '・狙い: 「彼女との生活」をそのまま想像できる、日常の延長のフルアダルト。スタジオ感を出さず生活の一場面として描く。以下の回転プールから毎回違うものを選び、濃淡（半脱ぎ→全裸→自慰→pov→挿入）も件ごとに散らす。\n'
     '・起床: 寝乱れたキャミがはだけて胸が出たまま薄目を開ける、朝のカーテン越しの光（solo）／目覚めたまま布団の中で自慰、上気した頬（solo）。\n'
     '・朝チュン・事後: 全裸で白いシーツに包まる、脱ぎ捨てた服が床に散らばる、気だるい表情、窓からの朝光（solo）／そのまま朝のもう一回、正常位で組み敷かれる（sex）。\n'
     '・入浴: 湯気の浴室で全裸、濡れ髪、シャワーの水滴（solo）／彼氏と湯船で対面座位、密着して腰を沈める（sex）。\n'
@@ -1686,7 +1626,7 @@ _KREA2_TOOL_XML = (
     '{"name": "generate_krea2", "arguments": {"prompt": "A Japanese woman in a tailored cotton blouse with visible weave texture tucked into a high-waisted linen skirt, sitting at a wooden counter in a quiet Shimokitazawa cafe, warm afternoon light through sheer curtains, realistic skin texture, photorealistic, natural daylight, slight sensor noise", "count": 5, "scene_type": "solo"}}\n'
     '</tool_call>\n\n'
     'Example (おまかせ「色々10枚」→ 既定は日常フルアダルト。prompt_pool で場所・時間帯・濃淡（半脱ぎ→全裸→自慰→pov→挿入）を全部変える。男性絡みが混ざるので scene_type="sex"。★単一 prompt の count 倍にしない):\n'
-    'お任せで10種いくよ！きらの日常エロ全開＝朝の事後・風呂・裸エプロン・povまで濃淡変えて盛るね\n'
+    'お任せで10種いくよ！彼女の日常エロ全開＝朝の事後・風呂・裸エプロン・povまで濃淡変えて盛るね\n'
     '<tool_call>\n'
     '{"name": "generate_krea2", "arguments": {"count_per_prompt": 1, "scene_type": "sex", "prompt_pool": ["A Japanese woman waking up on a rumpled bed, her thin camisole slipped down exposing her bare breasts, half-asleep eyes and parted lips, soft morning light through curtains, a smartphone on the pillow, photorealistic, amateur smartphone photo, realistic skin texture", "A Japanese woman lying nude wrapped loosely in white bedsheets after sex, bare chest uncovered, clothes scattered on the floor, drowsy satisfied expression, warm morning light, candid bedroom, photorealistic, amateur smartphone photo", "A Japanese woman masturbating under a thin blanket on her bed late at night, hand between her thighs, flushed face biting her lip, dim room lit only by a phone screen, photorealistic, candid, realistic skin texture", "A Japanese woman standing nude in a steamy bathroom under the shower, wet hair clinging to her skin, water drops running down her bare breasts, photorealistic, realistic skin texture", "A Japanese woman in a small washroom, her white bath towel slipping off her body in front of the mirror, flushed skin after the bath, everyday toiletries on the sink, photorealistic, amateur smartphone photo", "A Japanese woman wearing only a bare apron over her naked body, cooking in a narrow lived-in kitchen while her boyfriend takes her from behind, his hands gripping her waist, dishes and daily clutter around, photorealistic, candid, realistic skin texture", "POV shot from the boyfriend perspective, a Japanese woman with an unbuttoned shirt and bare breasts exposed riding him on the living room sofa, flushed face looking down at the viewer, dim night TV glow, cluttered one-room apartment, photorealistic, amateur smartphone photo", "POV shot, a Japanese woman lying beside the viewer on the bed looking up while stroking him, shy aroused expression, tangled sheets, warm bedside lamp light, photorealistic, candid, slight sensor noise", "A Japanese woman pinned down on the bed in missionary position by her boyfriend, his hands holding her wrists, her back arching with pleasure, tangled sheets and scattered clothes, warm night lamp light, photorealistic, realistic skin texture", "A Japanese woman in a loosened indigo cotton yukata falling open off her shoulders with bare breasts exposed, straddling her boyfriend on tatami after a summer festival night, paper lantern glow through the window, photorealistic, candid"]}}\n'
     '</tool_call>\n\n'
@@ -1720,8 +1660,8 @@ _KREA2_TOOL_XML = (
     '<tool_call>\n'
     '{"name": "generate_krea2", "arguments": {"count_per_prompt": 2, "scene_type": "solo", "prompt_pool": ["A Japanese woman in a deep indigo cotton yukata with a crimson silk obi, on a wooden engawa veranda at dusk, warm paper-lantern light, photorealistic, realistic skin texture", "A Japanese woman in a white polyester nurse scrub top and straight-cut trousers, in a modern Japanese hospital hallway, soft fluorescent light, photorealistic, realistic pores", "A Japanese woman in a tailored charcoal wool blazer over a cream silk blouse and pencil skirt, in a Marunouchi office overlooking Tokyo station at dusk, photorealistic, natural daylight"]}}\n'
     '</tool_call>\n\n'
-    'Example (「きらとの朝って感じで5枚」→ 日常フルアダルト＝生活導線を prompt_pool で濃淡を散らす。男性絡みが混ざるので scene_type="sex"。count_per_prompt=1):\n'
-    'きらとの朝、事後から朝エッチまで生活感たっぷりで5枚いくね！\n'
+    'Example (「同棲彼女との朝って感じで5枚」→ 日常フルアダルト＝生活導線を prompt_pool で濃淡を散らす。男性絡みが混ざるので scene_type="sex"。count_per_prompt=1):\n'
+    '同棲彼女との朝、事後から朝エッチまで生活感たっぷりで5枚いくね！\n'
     '<tool_call>\n'
     '{"name": "generate_krea2", "arguments": {"count_per_prompt": 1, "scene_type": "sex", "prompt_pool": ["A Japanese woman just waking up in a thin wrinkled camisole slipped down to expose one bare breast, half-opening her eyes on a rumpled bed, soft morning light through the curtains, a smartphone on the pillow, photorealistic, amateur smartphone photo, realistic skin texture", "A Japanese woman lying nude wrapped loosely in white bedsheets after the night, bare chest uncovered, clothes scattered on the floor, drowsy contented expression, warm morning light, candid bedroom, photorealistic, amateur smartphone photo", "A Japanese woman topless in only panties brushing her teeth at the washroom sink, her bare back and breasts seen in the mirror, morning routine, plain everyday bathroom, photorealistic, realistic pores", "A Japanese woman in an oversized hoodie worn open over bare skin with nothing underneath, eating breakfast at a small kitchen table, mug of coffee, messy one-room apartment, soft morning light, photorealistic, amateur smartphone photo", "POV shot, a Japanese woman pulling the viewer on top of her on the morning bed, legs wrapped around him during slow morning sex, sleepy flushed smile, soft light through curtains, tangled sheets, photorealistic, candid, slight sensor noise"]}}\n'
     '</tool_call>\n\n'
@@ -1987,27 +1927,7 @@ async def chat_turn_krea2(user_text, channel, channel_id, extra_system=''):
                     + '→ prompt_en を土台に、ユーザー指示（被写体・衣装差し替え等）だけ反映して即 generate_krea2。構図・ポーズ・ライティング・背景は prompt_en のまま維持。選択肢列挙禁止。' + chr(10)
                 )
 
-        # キャラ IP モード注入（このチャンネルが固定キャラ運用のとき・chr(10) 結合／.get 既定）。
-        # 回の区切り（Vol.）はユーザー判断。ここでは自動インクリメントしない（/vol で手動更新）。
-        _chara_inject = ''
-        _ck = _character_by_channel.get(channel_id) if globals().get('_character_by_channel') else None
-        _cp = CHARACTER_PROFILES.get(_ck) if (_ck and globals().get('CHARACTER_PROFILES')) else None
-        if _cp:
-            _vol = _series_vol_by_channel.get(channel_id, 1)
-            _canon = str(_cp.get('appearance_canon_en', '') or '').strip()
-            _lines_c = [
-                chr(10) + chr(10) + '【キャラクターモード: ' + str(_cp.get('name', '')) + '（連載 IP）】',
-                'このチャンネルは固定キャラ「' + str(_cp.get('name', '')) + '」の連載モード（現在 Vol.' + str(_vol) + '）。',
-                '・プロフィール: ' + str(_cp.get('age', '')) + '歳・' + str(_cp.get('job', '')) + '。' + str(_cp.get('personality', '')),
-                '・全ての prompt / prompt_pool 要素は「' + str(_cp.get('name', '')) + 'の日常の 1 シーン」として書く。シチュ提案も本人の生活文脈（自宅1Kでの起床・入浴・部屋着 / カフェバイト前後 / 休日の地雷系変身 / 同棲相手視点の朝晩 等）から出す。',
-            ]
-            if _canon:
-                _lines_c.append('・外見カノン（全要素に英語で必ず含める。ユーザー指定属性の絶対維持と同格）: ' + _canon)
-            _lines_c.append('・【重要】キャラモードでもアダルト方針は上記コンテンツポリシーのまま全面有効。「日常の 1 シーン」には脱衣・入浴・下着・自慰・性行為（scene_type 指定含む）等の explicit シーンも普通に含まれる。連載＝ソフト化ではない。ユーザーの依頼どおりの露骨さで書く。')
-            _lines_c.append('・アダルトシーンは【日常アダルトシーン（生活導線）】を優先的に使い、視聴者が「' + str(_cp.get('name', '')) + 'との生活」を想像できる生々しい日常の延長として演出する（スタジオ的なポーズ集にしない）。')
-            _lines_c.append('・年齢表現やキャラ設定を勝手に変えない。別人化する提案をしない。')
-            _lines_c.append('・生成報告には「Vol.' + str(_vol) + ' ◯◯編」の体裁で一言添える。')
-            _chara_inject = chr(10).join(_lines_c) + chr(10)
+        # 連載（キャラIP）モード注入は撤去（2026-07-14）。
 
         # ── シチュ・ストック注入（Phase 2）: おまかせ依頼のときだけ未使用シチュを pick して土台に注入。
         #    明示テーマ指定（「地雷系で5枚」等）はストックを引かない＝優先順位①明示指定を尊重。
@@ -2031,7 +1951,6 @@ async def chat_turn_krea2(user_text, channel, channel_id, extra_system=''):
             _scene_inject = ''
 
         _full_system = (_CHAT_SYSTEM_KREA2
-                        + (_chara_inject if _chara_inject else '')
                         + (_scene_inject if _scene_inject else '')
                         + (_ckpt_inject if _ckpt_inject else '')
                         + (_distill_inject if _distill_inject else '')
@@ -2045,6 +1964,8 @@ async def chat_turn_krea2(user_text, channel, channel_id, extra_system=''):
             api_msgs = [{'role': 'system', 'content': _full_system + (('\n\n' + _KREA2_FEWSHOT) if _native_fc_k2 else ('\n\n' + _KREA2_TOOL_XML))}]
             api_msgs.extend(_to_native_messages_krea2(hist) if _native_fc_k2 else _to_hermes_messages_krea2(hist))
             _create_kw_k2 = dict(model=_model_k2, messages=api_msgs, max_tokens=8192, temperature=0.7)
+            if _k_k2 == 'grok':
+                _create_kw_k2['reasoning_effort'] = 'high'   # グロックは常時エキスパート（2026-07-14）
             if _native_fc_k2:
                 _create_kw_k2['tools'] = _NL_TOOLS_KREA2
                 _create_kw_k2['tool_choice'] = ({'type': 'function', 'function': {'name': 'generate_krea2'}} if _force_gen_tool else 'auto')
@@ -2055,6 +1976,7 @@ async def chat_turn_krea2(user_text, channel, channel_id, extra_system=''):
                 if _native_fc_k2:
                     # native 履歴で xAI が 400 を返した等 → フラット化履歴で 1 回だけリトライ（tools= は維持、system は保持）。
                     try:
+                        _create_kw_k2.pop('reasoning_effort', None)   # reasoning_effort 非対応で落ちた場合の安全網
                         _create_kw_k2['messages'] = [api_msgs[0]] + _to_hermes_messages_krea2(hist)
                         _resp = await asyncio.to_thread(lambda: _client.chat.completions.create(**_create_kw_k2))
                     except Exception as _e2:
@@ -2302,9 +2224,7 @@ async def chat_turn_krea2(user_text, channel, channel_id, extra_system=''):
                                          'content': '条件が空です'})
                     elif _name == 'run_market_research':
                         if globals().get('_market_cache') and _market_cache.get('combined_insights'):
-                            import time as _time_mod
-                            _cache_age = _time_mod.time() - _market_cache.get('timestamp', 0)
-                            if _cache_age < 259200:
+                            if _market_cache_fresh():
                                 hist.append({'role': 'tool', 'tool_call_id': _tc_id,
                                              'content': _market_cache['combined_insights'][:3000] + '\n\n（キャッシュ済み。再度呼ばないでください）'})
                             else:
@@ -2634,59 +2554,7 @@ async def cmd_free_krea2(itx: discord.Interaction, prompt: str, count: int = 1):
         await itx.followup.send('生成結果がありません')
 
 
-# ── キャラ IP モード: /chara（年齢+設定を固定。顔LoRAは /lora で手動）/ /vol（巻数を手動更新）──
-@tree.command(name='chara', description='連載キャラモード（年齢+設定を固定。顔LoRAは /lora で手動選択）', guild=_GUILD)
-@app_commands.describe(name="キャラ名（候補が出る）／'off' で解除")
-async def cmd_chara(itx: discord.Interaction, name: str):
-    if not _ch_ok(itx):
-        return await itx.response.send_message('このチャンネルでは使えません', ephemeral=True)
-    if _resolve_engine(itx.channel_id) != 'krea2':
-        return await itx.response.send_message('このコマンドは Krea2 エンジン専用です（/engine krea2 で切替）', ephemeral=True)
-    _key = (name or '').strip().lower()
-    if _key == 'off':
-        _character_by_channel.pop(itx.channel_id, None)
-        _mark_session_dirty()
-        return await itx.response.send_message('🎭 キャラモード解除（このチャンネル）', ephemeral=True)
-    _prof = CHARACTER_PROFILES.get(_key)
-    if not _prof:
-        _cands = '、'.join(list(CHARACTER_PROFILES.keys())) or '(未定義)'
-        return await itx.response.send_message(f'キャラ「{name}」が見つかりません。候補: {_cands}、off', ephemeral=True)
-    _character_by_channel[itx.channel_id] = _key
-    # 顔 LoRA の自動セットは廃止（2026-07-03 ユーザー指示）。/lora の手動選択のみ（現在の選択は変更しない）。
-    _cur = _get_channel_lora(itx.channel_id, 'krea2')
-    if _cur and _cur.get('file'):
-        _lora_msg = f'顔LoRA={_cur["file"].rsplit("/", 1)[-1]}（/lora で変更可）'
-    else:
-        _lora_msg = '顔LoRA未選択（必要なら /lora で選択してね）'
-    # 年齢チューニングを適用（_set_tuning は _TUNE_RANGE で検証）
-    try:
-        _set_tuning(itx.channel_id, 'krea2_age', _prof.get('krea2_age', 22))
-    except Exception:
-        pass
-    _mark_session_dirty()
-    _vol = _series_vol_by_channel.get(itx.channel_id, 1)
-    await itx.response.send_message(
-        f'🎭 キャラモード: {_prof.get("name", "")}（{_prof.get("age", "")}歳・{_prof.get("job", "")}）'
-        f'／Vol.{_vol}／{_lora_msg}', ephemeral=True)
-
-@cmd_chara.autocomplete('name')
-async def _chara_autocomplete(itx: discord.Interaction, current: str):
-    _cur = (current or '').lower()
-    _opts = list(CHARACTER_PROFILES.keys()) + ['off']
-    return [app_commands.Choice(name=_o[:100], value=_o[:100]) for _o in _opts if _cur in _o.lower()][:25]
-
-
-@tree.command(name='vol', description='連載キャラの巻数(Vol.)を手動更新', guild=_GUILD)
-@app_commands.describe(value='巻数（0 以上の整数）')
-async def cmd_vol(itx: discord.Interaction, value: int):
-    if not _ch_ok(itx):
-        return await itx.response.send_message('このチャンネルでは使えません', ephemeral=True)
-    _v = max(0, int(value))
-    _series_vol_by_channel[itx.channel_id] = _v
-    _mark_session_dirty()
-    _ck = _character_by_channel.get(itx.channel_id)
-    _nm = CHARACTER_PROFILES.get(_ck, {}).get('name', '(キャラ未設定)') if _ck else '(キャラ未設定)'
-    await itx.response.send_message(f'📖 {_nm} Vol.{_v} に設定', ephemeral=True)
+# 連載（キャラIP）モード: /chara・/vol は 2026-07-14 に撤去。
 
 # ════════ シチュ・ストック（Phase 2、おまかせの被り防止・永続シチュ集） ════════
 @tree.command(name='scenes', description='シチュ・ストックの状況表示（おまかせの土台になる永続シチュ集）', guild=_GUILD)

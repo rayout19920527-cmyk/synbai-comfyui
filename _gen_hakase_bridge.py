@@ -211,7 +211,7 @@ OPENROUTER_API_KEY  = _secret("OPENROUTER_API_KEY")
 ANTHROPIC_API_KEY   = _secret("ANTHROPIC_API_KEY")
 XAI_API_KEY         = _secret("XAI_API_KEY")
 HAKASE_LLM_MODEL    = _secret("HAKASE_LLM_MODEL", "nousresearch/hermes-4-405b")
-GROK_MODEL          = _secret("GROK_MODEL", "grok-4")
+GROK_MODEL          = _secret("GROK_MODEL", "grok-4.5")
 
 print("Drive:   ", DRIVE_BASE)
 print("ComfyUI: ", COMFY_DIR)
