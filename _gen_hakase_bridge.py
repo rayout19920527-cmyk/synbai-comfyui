@@ -1,5 +1,14 @@
 import json, ast
 
+from _compat_block import COMPAT_SECRETS, COMPAT_DRIVE
+
+
+def _repl_once(src, old, new, label):
+    n = src.count(old)
+    assert n == 1, f'[{label}] 置換対象が {n} 件（1 件期待）: {old[:70]!r}'
+    return src.replace(old, new, 1)
+
+
 cells = []
 def md(s):
     cells.append({"cell_type": "markdown", "metadata": {}, "source": s.splitlines(keepends=True)})
@@ -37,7 +46,7 @@ md("""# SYNBAI Discord Bridge — LTX Hakase（フルアダルト会話型）
 """)
 
 # =========================== CELL 1: 設定 ===========================
-code('''# === セル1: 設定 ===
+C1 = '''# === セル1: 設定 ===
 import os
 from google.colab import userdata
 
@@ -85,6 +94,9 @@ VLM_CHAT_HANDLER = "Qwen2.5-VL"
 AUDIO_PASSTHROUGH= False
 SUPPRESS_SUBTITLES = True
 INSTALL_VLM      = True
+# 比較動画（Source↔Result の VHS 8199）の保存。既定 True=現行挙動。
+# False にすると比較動画の保存を skip（VHS エンコード 1 本分だけ高速化）。
+SAVE_COMPARE_VIDEO = True
 
 # --- 高速化: in-graph VLM(35B Qwen3.6 ×2パス + 翻訳)を bypass（既定 True）---
 # True: VLM subgraph 7863/7909 を mute + 英プロンプトを CLIPTextEncode 842(Wan)/7927(LTX) に直接注入
@@ -162,27 +174,28 @@ VLM_MODELS = [
 ]
 
 # --- 数値チューニング（再ビルド不要・channel override 可）---
+# ※ fps は非公開（24 固定）。WF 内で latent 長・conditioning・VHS が結合しており、
+#   fps だけを変えると音ズレ/速度異常になるためチューニングキーから外している。
+# ※ resolution(WxH 直接指定)は存在しない。res_level（ttN のメガピクセル系レベル値）で制御し、
+#   実出力アスペクト比は入力画像から導出される。39≈480p / 64≈720p / 80≈1080p（WF note 準拠）。
 HAKASE_TUNING = {
-    "duration_sec": 2.0,    # 生成秒数（参考既定 2s。長尺は別途）
-    "fps": 24,
-    "resolution": "896x1152",  # 縦（参考準拠）。横は 1280x720 等
-    "seed": 0,              # 0 でランダム
+    "duration_sec": 2.0,    # プリセット音声使用時のみ有効（音声を trim する長さ）。
+                            #   音声を添付した場合は「音声長+2s」が動画長になり duration は無視される。
+                            #   Wan モーションガイドは常に先頭 ~2s のみ。
+    "res_level": 64,        # 解像度レベル 39≈480p / 64≈720p / 80≈1080p（64=WF 焼き込み既定=no-op）
+    "wan_lightx2v_strength": 1.0,  # Wan lightx2v 4step LoRA(851/850)の強度。既定 1.0=現行挙動維持。
+                                   #   NSFW Remix は lightning 焼き込み済み＝二重適用。焦げ/静止時は 0.3 等へ。
+    "seed": 0,              # 0/未指定=毎回ランダム seed を自動採番
 }
 HAKASE_TUNING_SPEC = {
     "duration_sec": ("float", 1.0, 10.0),
-    "fps": ("int", 8, 30),
-    "resolution": ("choice", ["896x1152", "720x1280", "1280x720", "832x480", "1024x576"]),
+    "res_level": ("choice", [39, 64, 80]),
+    "wan_lightx2v_strength": ("float", 0.0, 1.0),
     "seed": ("int", 0, 2**31 - 1),
 }
 
 # --- 会話エンジン（Hermes 既定 / Grok 切替）---
-def _secret(name, default=""):
-    try:
-        v = userdata.get(name)
-        return v if v else default
-    except Exception:
-        return default
-
+# _secret() は COMPAT_SECRETS 由来（本セル冒頭で定義済み。Colab userdata / RunPod 環境変数の両対応）
 DISCORD_BOT_TOKEN = _secret("DISCORD_BOT_TOKEN")
 _ch_single = _secret("DISCORD_CHANNEL_ID")
 _ch_multi  = _secret("DISCORD_CHANNEL_IDS")
@@ -208,14 +221,28 @@ print("LLM:     ", HAKASE_LLM_MODEL, "(grok:", GROK_MODEL, "XAI:", "set" if XAI_
 print("flags:   ", dict(NSFW=WAN_NSFW_REMIX, audio_passthrough=AUDIO_PASSTHROUGH, suppress_subtitles=SUPPRESS_SUBTITLES, VLM=INSTALL_VLM))
 if not DISCORD_BOT_TOKEN or not DISCORD_CHANNEL_IDS:
     print("⚠️ DISCORD_BOT_TOKEN / DISCORD_CHANNEL_ID(S) が未設定。Colab Secrets を確認。")
-''')
+'''
+# Colab / RunPod 両対応: userdata import を COMPAT_SECRETS（IS_COLAB 判定 + _secret()）に置換
+C1 = _repl_once(C1, 'from google.colab import userdata', COMPAT_SECRETS, 'cell1 userdata import')
+code(C1)
 
 # =========================== CELL 2: 環境復元 ===========================
-code('''# === セル2: bundle 復元 + ノード更新 + 依存install + モデル copy + WF 復元 ===
+C2 = '''# === セル2: bundle 復元 + ノード更新 + 依存install + モデル copy + WF 復元 ===
 import os, subprocess, sys, shutil, json as _json
 
 def _run(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+_apt_updated = [False]
+def _apt_install(pkg):
+    # best-effort install。RunPod 等はイメージの apt 索引が空のことがあるため
+    # 失敗時のみ 1 回だけ apt-get update してリトライする（同一セル内で 2 重 update しない）。
+    _r = _run(["apt-get", "install", "-y", "-q", pkg])
+    if _r.returncode != 0 and not _apt_updated[0]:
+        _run(["apt-get", "-qq", "update"])
+        _apt_updated[0] = True
+        _r = _run(["apt-get", "install", "-y", "-q", pkg])
+    return _r
 
 # GPU 確認（VRAM ベース）
 try:
@@ -237,7 +264,7 @@ if not os.path.exists(f"{COMFY_DIR}/main.py"):
     if not os.path.exists(BUNDLE_PATH):
         raise RuntimeError(f"bundle が見つかりません: {BUNDLE_PATH}\\n先に synbai_ltx_hakase_setup.ipynb を実行してください。")
     if shutil.which("zstd") is None:
-        _run(["apt-get", "install", "-y", "-q", "zstd"])
+        _apt_install("zstd")
     print(f"bundle 展開中: {BUNDLE_PATH} ...")
     _t = _run(["tar", "-I", "zstd", "-xf", BUNDLE_PATH, "-C", HAKASE_ROOT])
     if _t.returncode != 0:
@@ -271,7 +298,7 @@ subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-pa
 
 # apt ffmpeg
 if shutil.which("ffmpeg") is None:
-    _run(["apt-get", "install", "-y", "-q", "ffmpeg"])
+    _apt_install("ffmpeg")
 
 # 各カスタムノード requirements（best-effort）
 if os.path.isdir(_cn):
@@ -361,18 +388,28 @@ else:
     print("⚠️ WF が見つかりません。Drive に置くか setup を実行してください。")
 
 # Drive API 認証（>8MB 動画を共有リンクで返すため）
-try:
-    from google.colab import auth as _gauth
-    _gauth.authenticate_user()
-    print("Drive API 認証 OK")
-except Exception as _e:
-    print("Drive API 認証 skip:", str(_e)[:120])
+if not IS_COLAB:
+    print("⚠️  RunPod: Colab Drive API 不可、共有リンクは rclone link を使用します")
+else:
+    try:
+        from google.colab import auth as _gauth
+        _gauth.authenticate_user()
+        print("Drive API 認証 OK")
+    except Exception as _e:
+        print("Drive API 認証 skip:", str(_e)[:120])
 
 print("\\nセル2 完了。セル3 で ComfyUI を起動します。")
-''')
+'''
+# Colab / RunPod 両対応: drive.mount を COMPAT_DRIVE（rclone 橋渡し）に置換
+C2 = _repl_once(
+    C2,
+    'from google.colab import drive\ndrive.mount("/content/drive")',
+    COMPAT_DRIVE,
+    'cell2 drive.mount')
+code(C2)
 
 # =========================== CELL 3: ComfyUI 起動（非ブロッキング）+ preflight + tunnel ===========================
-code('''# === セル3: ComfyUI 起動（非ブロッキング）+ 厳格 preflight + localhost.run ===
+C3 = '''# === セル3: ComfyUI 起動（非ブロッキング）+ 厳格 preflight + localhost.run ===
 import subprocess, sys, threading, time, socket, re, queue, json as _json, urllib.request
 
 for _pat in [f"{COMFY_DIR}/main.py", f"python.*ComfyUI/main.py.*--port.*{COMFY_PORT}"]:
@@ -456,8 +493,27 @@ if ENABLE_TUNNEL:
         if m:
             print(f"\\nComfyUI debug URL: {m.group(0)}\\n"); break
 
+# ── RunPod: outputs を rclone で定期 push（IS_COLAB=False 時のみ、copy であって move にしない）──
+if not IS_COLAB and DRIVE_KIND == "mydrive" and not globals().get("_rclone_push_started"):
+    _rclone_push_started = True
+    _RCLONE_REMOTE_P = globals().get("RCLONE_REMOTE") or os.environ.get("RCLONE_REMOTE", "gdrive")
+    _rel_p = DRIVE_BASE.replace("/content/drive/MyDrive/", "")
+    def _outputs_push_loop():
+        while True:
+            try:
+                subprocess.run(["rclone", "copy", f"{DRIVE_BASE}/outputs",
+                                f"{_RCLONE_REMOTE_P}:{_rel_p}/outputs",
+                                "--update", "--transfers", "4"],
+                               check=False, capture_output=True)
+            except Exception:
+                pass
+            time.sleep(30)
+    threading.Thread(target=_outputs_push_loop, daemon=True).start()
+    print("   ☁️  RunPod: outputs 定期 push デーモン起動（30秒間隔）")
+
 print("\\nセル3 完了。ComfyUI 稼働中（バックグラウンド）。セル4→5→6 へ。")
-''')
+'''
+code(C3)
 
 # =========================== CELL 4: WF を Drive へ sync ===========================
 code('''# === セル4: UI で編集した WF を Drive に保存（任意。archive 付き）===
@@ -479,8 +535,9 @@ sync_hakase_workflow_to_drive()
 ''')
 
 # =========================== CELL 5: 生成ヘルパー ===========================
-code('''# === セル5: 生成ヘルパー（WF パッチ/注入・UI→API 変換・ガード・generate/dry_run） ===
+C5 = '''# === セル5: 生成ヘルパー（WF パッチ/注入・UI→API 変換・ガード・generate/dry_run） ===
 import os, re, sys, json, time, uuid, shutil, copy, subprocess, requests
+import random as _random
 import asyncio as _asyncio
 
 COMFY_URL = f"http://127.0.0.1:{COMFY_PORT}"
@@ -543,9 +600,15 @@ def _all_node_lists(wf):
         lists.append(sg.get("nodes", []))
     return lists
 
-def _patch_hakase_ui(wf, prompt_en=None, session_id=None):
+def _patch_hakase_ui(wf, prompt_en=None, session_id=None, tuning=None):
+    t = dict(HAKASE_TUNING); t.update(tuning or {})
     lists = _all_node_lists(wf); alln = [n for L in lists for n in L]
     byid = {n["id"]: n for n in wf.get("nodes", [])}
+    # subgraph 定義内ノードも id 参照できるよう索引（res_level の ttN 7977/6140 用）
+    byid_all = {}
+    for L in lists:
+        for n in L:
+            byid_all.setdefault(n.get("id"), n)
     n_unet = n_vlm = n_audio = n_sub = 0
     # -1) VHS の出力 filename_prefix を session 化（API 経由だと %date% が展開されず literal フォルダになるため）
     if session_id:
@@ -642,7 +705,37 @@ def _patch_hakase_ui(wf, prompt_en=None, session_id=None):
                                 if o.get("links") and old in o["links"]: o["links"].remove(old)
                     i["link"] = None
                     n_sub += 1
-    print(f"[patch] NSFW={n_unet} chat_handler={n_vlm} audio_passthrough={n_audio} subtitle_cut={n_sub} VLM_bypass(mute={n_mute},inject={n_pinj})")
+    # 5) res_level（解像度レベル）: subgraph 定義内の ttN リサイズノードを書換。
+    #    Wan resize(dd5e0362→7977) と LTX resize(d5f59cd1→6140) を単一ノブから同期して書換
+    #    （desync すると guide と final の解像度が食い違う）。64=WF 焼き込み既定なので no-op。
+    n_res = 0
+    _level = int(t.get("res_level", 64))
+    if _level != 64:
+        _res_targets = {"dd5e0362": 7977, "d5f59cd1": 6140}
+        for _sg in wf.get("definitions", {}).get("subgraphs", []):
+            _tid = _res_targets.get(str(_sg.get("id", ""))[:8])
+            if _tid is None: continue
+            for _n in _sg.get("nodes", []):
+                if _n.get("id") == _tid and _n.get("type") == "ttN text":
+                    _wv = _n.get("widgets_values")
+                    if isinstance(_wv, list) and _wv:
+                        _wv[0] = str(_level); n_res += 1
+    # 6) Wan lightx2v 4step LoRA 強度（top-level 851 high / 850 low、widget[1]=strength）。
+    #    WAN_NSFW_REMIX は lightning 焼き込み済みで二重適用になる。動きが焦げる/静止する場合は
+    #    /set wan_lightx2v_strength 0.3 等で A/B。既定 1.0=現行（実機検証済み）挙動を壊さない。
+    n_lx = 0
+    _lx = float(t.get("wan_lightx2v_strength", 1.0))
+    for nd in wf.get("nodes", []):
+        if nd.get("type") == "LoraLoaderModelOnly":
+            wv = nd.get("widgets_values")
+            if isinstance(wv, list) and len(wv) >= 2 and isinstance(wv[0], str) and "lightx2v" in wv[0].lower():
+                wv[1] = _lx; n_lx += 1
+    # 7) 比較動画(Source↔Result の VHS 8199)保存トグル。SAVE_COMPARE_VIDEO=False で mode=4。
+    n_cmp = 0
+    if not globals().get("SAVE_COMPARE_VIDEO", True):
+        _cmp = byid.get(8199)
+        if _cmp is not None: _cmp["mode"] = 4; n_cmp = 1
+    print(f"[patch] NSFW={n_unet} chat_handler={n_vlm} audio_passthrough={n_audio} subtitle_cut={n_sub} VLM_bypass(mute={n_mute},inject={n_pinj}) res_level={_level}(n={n_res}) lightx2v={_lx}(n={n_lx}) compare_off={n_cmp}")
     return wf
 
 def _node(wf, nid):
@@ -650,8 +743,8 @@ def _node(wf, nid):
         if n.get("id") == nid: return n
     return None
 
-def _inject_inputs(wf, image_name, audio_name, prompt, seed=0, duration_sec=None, fps=None):
-    """画像/音声/意図プロンプト/seed/長さ を WF に注入。"""
+def _inject_inputs(wf, image_name, audio_name, prompt, seed=0, duration_sec=None):
+    """画像/音声/意図プロンプト/seed を WF に注入。"""
     li = _node(wf, NODE_LOADIMAGE)
     if li and isinstance(li.get("widgets_values"), list) and li["widgets_values"]:
         li["widgets_values"][0] = image_name
@@ -665,12 +758,21 @@ def _inject_inputs(wf, image_name, audio_name, prompt, seed=0, duration_sec=None
             pn = _node(wf, pid)
             if pn and isinstance(pn.get("widgets_values"), list) and pn["widgets_values"]:
                 pn["widgets_values"][0] = prompt
-    # seed（Seed rgthree。0 はランダムのため触らない。best-effort）
-    if seed and int(seed) > 0:
+    # seed（rgthree Seed は「固定値を送る」ノード＝0 でもランダムにはならない。旧コメント
+    #   「0 はランダムのため触らない」は誤り。seed は generate_hakase_video 側で必ず >0 に採番済み。
+    #   → top-level Seed(rgthree) 4 ノード + RandomNoise（top-level と subgraph 定義内 LTX pass-2）
+    #     を全て同一 seed で上書きし、全サンプラ経路の seed を確定させる。widget[1]（'fixed' 等）は保持。
+    _sd = int(seed)
+    if _sd > 0:
         for n in wf.get("nodes", []):
-            if n.get("type") == "Seed (rgthree)":
+            if n.get("type") in ("Seed (rgthree)", "RandomNoise"):
                 wv = n.get("widgets_values")
-                if isinstance(wv, list) and wv: wv[0] = int(seed)
+                if isinstance(wv, list) and wv: wv[0] = _sd
+        for sg in wf.get("definitions", {}).get("subgraphs", []):
+            for n in sg.get("nodes", []):
+                if n.get("type") == "RandomNoise":
+                    wv = n.get("widgets_values")
+                    if isinstance(wv, list) and wv: wv[0] = _sd
     # ※ duration は注入しない: 動画長は WF の Audio Duration(入力音声)が駆動する。
     #   Duration PrimitiveFloat(7946=10/7992=5)は博士が多段で異なる値を設定しており、上書きすると壊れる恐れ。
     #   duration_sec は metadata 用の advisory に留める。
@@ -835,6 +937,23 @@ def _write_metadata(session_id, data):
     json.dump(data, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2); return p
 
 def _drive_share_link(local_path):
+    if not IS_COLAB:
+        # RunPod: rclone link で共有 URL を発行（対象ファイルを単発 push 後）
+        try:
+            import subprocess as _sp_l
+            _rr = globals().get("RCLONE_REMOTE") or os.environ.get("RCLONE_REMOTE", "gdrive")
+            _rel_file = local_path.replace("/content/drive/MyDrive/", "")
+            _dst_dir = os.path.dirname(_rel_file)
+            _sp_l.run(["rclone", "copy", local_path, f"{_rr}:{_dst_dir}", "--update"],
+                      check=False, capture_output=True, timeout=300)
+            _res = _sp_l.run(["rclone", "link", f"{_rr}:{_rel_file}"],
+                             capture_output=True, text=True, timeout=30)
+            _url = _res.stdout.strip()
+            if _url:
+                return _url
+            return "(Drive link 失敗: rclone link 応答なし)"
+        except Exception as e:
+            return f"(Drive link 失敗: {e})"
     try:
         from googleapiclient.discovery import build as _build
         import google.auth
@@ -855,11 +974,14 @@ def _load_ui_workflow():
         raise RuntimeError(f"WF が無い: {WORKFLOW_LOCAL_PATH}。cell2 を実行してください。")
     return json.load(open(WORKFLOW_LOCAL_PATH, encoding="utf-8"))
 
-def generate_hakase_video(image_path, audio_path=None, prompt="", duration_sec=None, resolution=None, seed=0, tuning=None):
+def generate_hakase_video(image_path, audio_path=None, prompt="", duration_sec=None, res_level=None, seed=0, tuning=None):
     _assert_comfy_up()
     t = dict(HAKASE_TUNING); t.update(tuning or {})
     duration_sec = duration_sec or t.get("duration_sec")
+    res_level = int(res_level or t.get("res_level", 64)); t["res_level"] = res_level
     seed = seed or t.get("seed", 0)
+    if not seed or int(seed) <= 0:   # 0/未指定=毎回ランダム seed を自動採番（rgthree Seed は固定値送出）
+        seed = _random.randint(1, 2**31 - 1)
     session_id = f"{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
     # 音声未添付なら AUTO_AUDIO_PRESET でプリセット補完（LTX は参照音声が必須＝無いと口が動かない）。
     if not (audio_path and os.path.exists(audio_path)):
@@ -871,8 +993,8 @@ def generate_hakase_video(image_path, audio_path=None, prompt="", duration_sec=N
     audio_name = _copy_input_file(audio_path, "audio")
     ui = copy.deepcopy(_load_ui_workflow())
     # VLM_BYPASS 時は prompt(英) を 842/7927 に直接注入（VLM skip）。非bypass は 7860/7910 へ意図注入。
-    _patch_hakase_ui(ui, prompt_en=(prompt or "the character moves naturally and cutely, soft cinematic light"), session_id=session_id)
-    _inject_inputs(ui, image_name, audio_name, prompt, seed=seed, duration_sec=duration_sec, fps=t.get("fps"))
+    _patch_hakase_ui(ui, prompt_en=(prompt or "the character moves naturally and cutely, soft cinematic light"), session_id=session_id, tuning=t)
+    _inject_inputs(ui, image_name, audio_name, prompt, seed=seed, duration_sec=duration_sec)
     _dump_json_debug(ui, session_id, "patched_ui")
     api = _workflow_to_api(ui)
     api = _repair_and_assert_api(api, ui, session_id)
@@ -882,9 +1004,9 @@ def generate_hakase_video(image_path, audio_path=None, prompt="", duration_sec=N
     video_path = _wait_for_completion(pid, timeout=3000)
     meta = {"session_id": session_id, "video_path": video_path, "prompt": prompt,
             "image": os.path.basename(image_path), "audio": os.path.basename(audio_path),
-            "duration_sec": duration_sec, "seed": seed}
+            "duration_sec": duration_sec, "res_level": res_level, "seed": seed}
     _write_metadata(session_id, meta)
-    print(f"[hakase] 完了: {video_path}")
+    print(f"[hakase] 完了: {video_path} (res_level={res_level} seed={seed})")
     return meta
 
 def dry_run_hakase():
@@ -954,7 +1076,8 @@ async def _inspect_video_frame(video_path):
     return await _asyncio.to_thread(_call)
 
 print("セル5 OK: generate_hakase_video / dry_run_hakase 定義完了。")
-''')
+'''
+code(C5)
 
 # =========================== CELL 6: Discord bot ===========================
 code(r'''# === セル6: Discord bot（Hermes/Grok 会話 + スラッシュ12個）===
@@ -978,7 +1101,7 @@ _img_desc_cache = {}   # image_path -> Claude Vision 容姿説明（VLM_BYPASS �
 _IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 _AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"}
 
-RESOLUTIONS = list(HAKASE_TUNING_SPEC["resolution"][1])
+RES_LEVELS = list(HAKASE_TUNING_SPEC["res_level"][1])   # [39, 64, 80] （39≈480p / 64≈720p / 80≈1080p）
 
 def _merge_tuning(t=None):
     m = dict(HAKASE_TUNING); m.update(t or {}); return m
@@ -1007,8 +1130,14 @@ def _coerce_tuning_value(key, value):
             if not (spec[1] <= v <= spec[2]): return False, None, f"{key} must be {spec[1]}..{spec[2]}"
             return True, v, ""
         if typ == "choice":
+            opts = spec[1]
+            if all(isinstance(o, int) for o in opts):   # int-choice（res_level 等）
+                try: v = int(round(float(value)))
+                except Exception: return False, None, f"{key} must be one of {opts}"
+                if v not in opts: return False, None, f"{key} must be one of {opts}"
+                return True, v, ""
             v = str(value).strip()
-            if v not in spec[1]: return False, None, f"{key} must be one of {spec[1]}"
+            if v not in opts: return False, None, f"{key} must be one of {opts}"
             return True, v, ""
     except Exception as e:
         return False, None, str(e)
@@ -1092,13 +1221,13 @@ _TOOLS = [
                         "(no A/B/C options). One generation per user message."),
         "parameters": {"type": "object", "properties": {
             "prompt": {"type": "string", "description": "Japanese intent of motion/scene. The in-graph VLM translates it to an English LTX prompt. Describe ACTION/motion/camera/lighting, NOT appearance (appearance follows the input image). Explicit allowed. No on-screen text/subtitles."},
-            "duration_sec": {"type": "number", "minimum": 1, "maximum": 10, "default": 2},
-            "resolution": {"type": "string", "enum": RESOLUTIONS, "default": "896x1152"},
-            "seed": {"type": "integer", "default": 0},
+            "duration_sec": {"type": "number", "minimum": 1, "maximum": 10, "default": 2, "description": "Only used when NO audio is attached (trims the preset audio to this length). If the user attaches audio, the video length becomes audio_length+2s and this is ignored."},
+            "res_level": {"type": "integer", "enum": RES_LEVELS, "default": 64, "description": "Resolution level 39=~480p / 64=~720p / 80=~1080p. There is no direct WxH; the output aspect ratio is derived from the input image."},
+            "seed": {"type": "integer", "default": 0, "description": "0/omitted = a fresh random seed is auto-assigned each time."},
         }, "required": ["prompt"]}}},
     {"type": "function", "function": {
         "name": "set_tuning",
-        "description": "Change one tuning value for this channel (persists until /reset). keys: duration_sec, fps, resolution, seed.",
+        "description": "Change one tuning value for this channel (persists until /reset). keys: duration_sec, res_level, wan_lightx2v_strength, seed.",
         "parameters": {"type": "object", "properties": {"key": {"type": "string"}, "value": {"description": "number or string"}}, "required": ["key", "value"]}}},
     {"type": "function", "function": {
         "name": "ask_clarification",
@@ -1119,7 +1248,7 @@ def _build_tools_xml():
             "Example (copy this exact format; prompt MUST be English):\n\n"
             "了解！この子のまま、ゆっくり腰を動かす2秒の動画いくよ\n"
             "<tool_call>\n"
-            '{"name": "generate_hakase_video", "arguments": {"prompt": "The same young woman slowly moves her hips back and forth, looking at the camera with a soft smile, warm indirect lighting, low angle, photorealistic.", "duration_sec": 2, "resolution": "896x1152", "seed": 0}}\n'
+            '{"name": "generate_hakase_video", "arguments": {"prompt": "The same young woman slowly moves her hips back and forth, looking at the camera with a soft smile, warm indirect lighting, low angle, photorealistic.", "duration_sec": 2, "res_level": 64, "seed": 0}}\n'
             "</tool_call>\n\n"
         )
     else:
@@ -1127,7 +1256,7 @@ def _build_tools_xml():
             "Example (copy this exact format when generating):\n\n"
             "了解！この子のまま、ゆっくり腰を動かす2秒の動画いくよ\n"
             "<tool_call>\n"
-            '{"name": "generate_hakase_video", "arguments": {"prompt": "この女性が腰を前後にゆっくり動かし、カメラを見つめて微笑む。間接照明の柔らかい光、ローアングル。", "duration_sec": 2, "resolution": "896x1152", "seed": 0}}\n'
+            '{"name": "generate_hakase_video", "arguments": {"prompt": "この女性が腰を前後にゆっくり動かし、カメラを見つめて微笑む。間接照明の柔らかい光、ローアングル。", "duration_sec": 2, "res_level": 64, "seed": 0}}\n'
             "</tool_call>\n\n"
         )
     header = (
@@ -1157,13 +1286,15 @@ _HAKASE_SYSTEM = (
     "- prompt は『日本語の意図』でよい（グラフ内 VLM が英訳・英プロンプト化する）。容姿は入力画像に従い創作しない。被写体は同一人物。\n"
     "- 記述の主役は『動作/モーション・カメラ角度/距離・ライティング・表情』。動画なので必ず『動き』を含める。\n"
     "- 画面内テキスト・字幕・テロップ・引用符付きセリフは絶対に書かない（焼き込み字幕の原因）。\n"
-    "- 解像度: 縦長(SNS/グラビア/顔アップ/喋り)は 896x1152 か 720x1280、横は 1280x720。無指定は縦 896x1152。\n"
+    "- 解像度は res_level で指定（39≈480p / 64≈720p / 80≈1080p、既定 64）。WxH の直接指定は無く、実出力の縦横比は入力画像から導出される。無指定は 64。\n"
     "- 性行為も可: ソロ/ハメ撮り/フェラ/本番（正常位/バック/騎乗位）。表情も添える(ecstatic/blushing/seductive 等)。\n"
     "\n"
     "【入力前提】\n"
     "- 生成には画像が必要。音声は任意（無ければ汎用プリセット音=喘ぎ/環境音を自動で参照に使う）。特定台詞を喋らせたいときだけ音声を添付。\n"
     "- runtime がキャッシュ済み添付を使う。画像が無ければ一度だけ促す。『ダミー』の話はしない。\n"
-    "- 尺は 1〜10 秒。動画は重く 1 本数分〜十数分かかる。長尺/高解像度は時間/OOM が増えるとだけ一言添えてよい。\n"
+    "- duration はプリセット音声使用時のみ有効（プリセット音を trim する長さ、1〜10 秒）。ユーザーが音声を添付した場合は『音声の長さ+2s』が動画長になり duration は無視される。Wan モーションガイドは常に先頭 ~2s のみ。\n"
+    "- seed は 0/未指定で毎回ランダムに自動採番される（同じ画で作り直したいときだけ固定値を指定）。\n"
+    "- 動画は重く 1 本数分〜十数分かかる。高 res_level は時間/OOM が増えるとだけ一言添えてよい。\n"
 )
 # プロンプト言語の分岐（VLM_BYPASS 時=英語、本家VLM時=日本語意図）
 if VLM_BYPASS:
@@ -1272,14 +1403,14 @@ async def _reply_video(channel, video_path, label):
         print(f"[reply] Discord 送信失敗（bot の Send Messages/Attach Files 権限を確認）: {str(_e)[:200]}")
         print(f"[reply] 生成物は Drive にあります: {video_path}")
 
-async def _generate_and_reply(channel, cid, image_path, audio_path, *, prompt, duration_sec=None, resolution=None, seed=0, learn_prompt=None):
+async def _generate_and_reply(channel, cid, image_path, audio_path, *, prompt, duration_sec=None, res_level=None, seed=0, learn_prompt=None):
     tuning = _get_tuning(cid)
     duration_sec = duration_sec or tuning.get("duration_sec")
-    resolution = resolution or tuning.get("resolution")
-    result = await asyncio.to_thread(generate_hakase_video, image_path, audio_path, prompt, duration_sec, resolution, seed, tuning)
+    res_level = res_level or tuning.get("res_level")
+    result = await asyncio.to_thread(generate_hakase_video, image_path, audio_path, prompt, duration_sec, res_level, seed, tuning)
     _last_result_by_channel[cid] = result
     _last_prompt_by_channel[cid] = {"prompt": learn_prompt or prompt}
-    await _reply_video(channel, result["video_path"], f"{duration_sec}s | {resolution} | seed={result['seed']}")
+    await _reply_video(channel, result["video_path"], f"{duration_sec}s | res_level={result.get('res_level', res_level)} | seed={result['seed']}")
     if globals().get("ENABLE_VIDEO_QA", True) and _claude_enabled():
         try:
             qa = await _inspect_video_frame(result["video_path"])
@@ -1318,13 +1449,14 @@ def _coerce_gen_args(args, fallback_text, cid):
     args = dict(args or {}); tuning = _get_tuning(cid)
     prompt = (args.get("prompt") or fallback_text or "").strip()
     if not prompt: raise ValueError("prompt is empty")
-    resolution = args.get("resolution") or tuning.get("resolution") or "896x1152"
-    if resolution not in RESOLUTIONS: resolution = "896x1152"
+    try: res_level = int(args.get("res_level", tuning.get("res_level", 64)))
+    except Exception: res_level = int(tuning.get("res_level", 64))
+    if res_level not in RES_LEVELS: res_level = 64
     try: duration_sec = max(1.0, min(10.0, float(args.get("duration_sec", tuning.get("duration_sec", 2)))))
     except Exception: duration_sec = float(tuning.get("duration_sec", 2))
     try: seed = int(args.get("seed", 0))
     except Exception: seed = 0
-    return {"prompt": prompt, "duration_sec": duration_sec, "resolution": resolution, "seed": seed}
+    return {"prompt": prompt, "duration_sec": duration_sec, "res_level": res_level, "seed": seed}
 
 async def _execute_tool(tool_name, args, channel, cid, user_text):
     try:
@@ -1345,9 +1477,10 @@ async def _execute_tool(tool_name, args, channel, cid, user_text):
                 await channel.send("先に音声を添付してください（または音声プリセットを有効化）。"); return "missing media"
             p = _coerce_gen_args(args, user_text, cid)
             _audnote = "" if aud else "（音声なし→プリセット音）"
-            await channel.send(f"⏳ 生成開始: {p['resolution']} / {p['duration_sec']}s / seed={p['seed']}{_audnote}（数分〜十数分）")
+            _seednote = "ランダム" if not p['seed'] or p['seed'] <= 0 else p['seed']
+            await channel.send(f"⏳ 生成開始: res_level={p['res_level']} / {p['duration_sec']}s / seed={_seednote}{_audnote}（数分〜十数分）")
             await _generate_and_reply(channel, cid, state["image_path"], aud,
-                                      prompt=p["prompt"], duration_sec=p["duration_sec"], resolution=p["resolution"], seed=p["seed"])
+                                      prompt=p["prompt"], duration_sec=p["duration_sec"], res_level=p["res_level"], seed=p["seed"])
             return "generated"
         await channel.send(f"⚠️ unsupported tool: {tool_name}"); return f"unsupported: {tool_name}"
     except Exception as exc:
@@ -1430,8 +1563,8 @@ async def chat_turn(user_text, channel, cid):
 
 # ━━━ スラッシュコマンド ━━━
 @tree.command(name="hakase", description="画像+台詞音声+意図で LTX Hakase 動画を生成", guild=_GUILD)
-@app_commands.describe(image="入力画像", audio="台詞音声(wav/mp3)。未指定なら汎用プリセット音を使用", prompt="動作の意図(日本語可)", duration="秒(1-10)", resolution="解像度", seed="seed(0=ランダム)")
-async def cmd_hakase(itx, image: discord.Attachment, audio: discord.Attachment | None = None, prompt: str = "", duration: float = 2.0, resolution: str = "896x1152", seed: int = 0):
+@app_commands.describe(image="入力画像", audio="台詞音声(wav/mp3)。未指定なら汎用プリセット音を使用", prompt="動作の意図(日本語可)", duration="秒(1-10)。プリセット音使用時のみ有効。音声添付時は音声長+2sになり無視", res_level="解像度レベル 39≈480p/64≈720p/80≈1080p", seed="seed(0=毎回ランダム自動採番)")
+async def cmd_hakase(itx, image: discord.Attachment, audio: discord.Attachment | None = None, prompt: str = "", duration: float = 2.0, res_level: int = 64, seed: int = 0):
     if not _channel_ok(itx): await itx.response.send_message("このチャンネルでは無効です。", ephemeral=True); return
     await itx.response.defer(thinking=True)
     try:
@@ -1442,11 +1575,12 @@ async def cmd_hakase(itx, image: discord.Attachment, audio: discord.Attachment |
         _st = _recent_inputs_by_channel.setdefault(itx.channel_id, {})
         _st.update({"image_path": img, "image_filename": image.filename})
         if aud: _st.update({"audio_path": aud, "audio_filename": audio.filename})
-        if resolution not in RESOLUTIONS: resolution = "896x1152"
+        if res_level not in RES_LEVELS: res_level = 64
         _audnote = "" if aud else "（音声なし→汎用プリセット音を使用）"
-        await itx.followup.send(f"⏳ 生成開始: {resolution} / {duration}s / seed={seed}{_audnote}（数分〜十数分）")
+        _seednote = "ランダム" if int(seed) <= 0 else int(seed)
+        await itx.followup.send(f"⏳ 生成開始: res_level={res_level} / {duration}s / seed={_seednote}{_audnote}（数分〜十数分）")
         # aud=None なら generate 側が AUTO_AUDIO_PRESET でプリセット補完
-        await _generate_and_reply(itx.channel, itx.channel_id, img, aud, prompt=(prompt or "この人物を自然に可愛く動かす"), duration_sec=float(duration), resolution=resolution, seed=int(seed))
+        await _generate_and_reply(itx.channel, itx.channel_id, img, aud, prompt=(prompt or "この人物を自然に可愛く動かす"), duration_sec=float(duration), res_level=int(res_level), seed=int(seed))
     except Exception as exc:
         await _safe_err(itx, f"❌ {str(exc)[:600]}")
 

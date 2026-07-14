@@ -1,0 +1,27 @@
+{
+	// SYNBAI ComfyUI ノートブック開発用 Codespaces 環境
+	// GPU は無い（実行は Colab/RunPod）。ここではノート生成スクリプト（_gen_*.py / _patch_*.py）の
+	// 編集・実行と ipynb の JSON 検証を行う。
+	"name": "synbai-comfyui-dev",
+	"image": "mcr.microsoft.com/devcontainers/python:3.11",
+	"features": {
+		"ghcr.io/devcontainers/features/github-cli:1": {}
+	},
+	// ノート生成・検証に使う最小限のパッケージ
+	"postCreateCommand": "pip install --no-cache-dir nbformat pyflakes jupyter ipykernel requests",
+	"customizations": {
+		"vscode": {
+			"extensions": [
+				"ms-python.python",
+				"ms-toolsai.jupyter",
+				"anthropic.claude-code"
+			],
+			"settings": {
+				"files.encoding": "utf8",
+				"python.defaultInterpreterPath": "/usr/local/bin/python"
+			}
+		}
+	},
+	// ノート検証等で使うポートは特になし（ComfyUI 8188 は Colab/RunPod 側で起動）
+	"forwardPorts": []
+}

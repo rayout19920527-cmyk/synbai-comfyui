@@ -6,3 +6,15 @@ __pycache__/
 .claude/
 参考フォルダ/
 _colab_test/
+
+# RunPod 運用の秘匿情報（コミット禁止）
+secrets.env
+rclone.conf
+
+# 大容量アセット（モデル・参考WF・LoRA。git にコミットしない）
+参考WF/
+Krea2/
+*.safetensors
+*.ckpt
+*.pt
+*.gguf

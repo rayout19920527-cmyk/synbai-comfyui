@@ -1,5 +1,14 @@
 import json, ast
 
+from _compat_block import COMPAT_SECRETS, COMPAT_DRIVE
+
+
+def _repl_once(src, old, new, label):
+    n = src.count(old)
+    assert n == 1, f'[{label}] 置換対象が {n} 件（1 件期待）: {old[:70]!r}'
+    return src.replace(old, new, 1)
+
+
 cells = []
 def md(s):
     cells.append({"cell_type": "markdown", "metadata": {}, "source": s.splitlines(keepends=True)})
@@ -44,7 +53,7 @@ videohelpersuite / kjnodes / rgthree-comfy / custom-scripts(pysssss) / tinyterra
 ⚠️ 総DLは ~75GB。既存 `synbai/video_hybrid/models_cache/` に同名があれば再利用してDL削減。
 """)
 
-code('''# === セル1: 設定 + カスタムノード/モデル宣言 ===
+C1 = '''# === セル1: 設定 + カスタムノード/モデル宣言 ===
 DRIVE_KIND        = "mydrive"           # mydrive | shareddrive | custom
 SHARED_DRIVE_NAME = ""
 PROJECT_DIR       = "synbai/ltx_hakase"
@@ -206,9 +215,12 @@ print("Drive:  ", DRIVE_BASE)
 print("ComfyUI:", COMFY_DIR)
 print("WF:     ", WF_NAME)
 print(f"custom nodes: {len(CUSTOM_NODES)} packs / models: {len(MODELS)} + VLM {('ON(' + str(len(VLM_MODELS)) + ' files: 35B+9B)') if INSTALL_VLM else 'OFF'}")
-''')
+'''
+# Colab / RunPod 両対応: IS_COLAB / _secret（COMPAT_DRIVE が cell2 で参照する）を先頭に定義
+C1 = COMPAT_SECRETS + "\n\n" + C1
+code(C1)
 
-code('''# === セル2: GPU確認 + Drive マウント ===
+C2 = '''# === セル2: GPU確認 + Drive マウント ===
 import os, subprocess, sys, shutil
 
 print("Checking GPU...")
@@ -235,7 +247,14 @@ drive.mount("/content/drive")
 os.makedirs(DRIVE_BASE, exist_ok=True)
 os.makedirs(HAKASE_ROOT, exist_ok=True)
 print("\\nセル2 完了。セル3 でノードを揃えます。")
-''')
+'''
+# Colab / RunPod 両対応: drive.mount を COMPAT_DRIVE（rclone 橋渡し）に置換
+C2 = _repl_once(
+    C2,
+    'from google.colab import drive\ndrive.mount("/content/drive")',
+    COMPAT_DRIVE,
+    'setup cell2 drive.mount')
+code(C2)
 
 code('''# === セル3: ComfyUI(HEAD) + Manager + カスタムノード17パック clone + 依存install ===
 import os, subprocess, sys, shutil
@@ -245,7 +264,11 @@ def _run(cmd, **kw):
 
 # ffmpeg（comfy-audio-duration / VHS 用）
 print("apt: ffmpeg...")
-_run(["apt-get", "install", "-y", "-q", "ffmpeg"])
+_apt_r = _run(["apt-get", "install", "-y", "-q", "ffmpeg"])
+if _apt_r.returncode != 0:
+    # RunPod 等はイメージの apt 索引が空のことがある → update してリトライ
+    _run(["apt-get", "-qq", "update"])
+    _run(["apt-get", "install", "-y", "-q", "ffmpeg"])
 
 # ComfyUI 本体（HEAD）
 if not os.path.exists(f"{COMFY_DIR}/main.py"):
@@ -458,7 +481,7 @@ else:
     print("\\n✅ 全17パック + llama-cpp-python OK。セル4 でモデルをDLします。")
 ''')
 
-code('''# === セル4: モデル事前DL（11モデル + 35B VLM）→ ComfyUI/models/ の正確なパスに配置 ===
+C4 = '''# === セル4: モデル事前DL（11モデル + 35B VLM）→ ComfyUI/models/ の正確なパスに配置 ===
 import os, shutil, subprocess, sys
 
 # huggingface_hub を用意
@@ -553,7 +576,21 @@ if _ng:
     print("   repo/ファイル名を確認するか、UI のモデルマネージャからDLしてください。")
 else:
     print("\\n✅ 全モデル配置完了。セル5 で bundle 作成（bridge 用）、セル6 で ComfyUI を起動します。")
-''')
+
+# RunPod: DL 後は Drive へ自動反映されない（rclone ミラーはローカル実体のため）。
+# MODELS_CACHE を単発 push（--ignore-existing、重量級 ~75GB なので既存分は再送しない）。
+if not IS_COLAB and DRIVE_KIND == "mydrive":
+    _rr_p4 = _secret("RCLONE_REMOTE") or os.environ.get("RCLONE_REMOTE", "gdrive")
+    _rel_p4 = DRIVE_BASE.replace("/content/drive/MyDrive/", "")
+    print(f"\\n☁️  RunPod: models_cache を rclone push 中（{_rr_p4}:{_rel_p4}/models_cache）...")
+    _push = subprocess.run(["rclone", "copy", MODELS_CACHE, f"{_rr_p4}:{_rel_p4}/models_cache",
+                            "--ignore-existing", "--transfers", "4"], capture_output=True, text=True)
+    if _push.returncode == 0:
+        print("   ✅ push 完了")
+    else:
+        print(f"   ⚠️  push 失敗（手動で rclone copy してください）: {(_push.stderr or _push.stdout)[-300:]}")
+'''
+code(C4)
 
 code('''# === セル5: bundle 作成（Discord bridge が復元する node bundle） ===
 # ComfyUI + 17 カスタムノードを ltx_hakase_bundle.tar.zst にまとめて Drive へ（models は除外）。
@@ -563,7 +600,10 @@ import os, subprocess, shutil
 # zstd を用意（無ければ apt）
 if shutil.which("zstd") is None:
     print("apt: zstd...")
-    subprocess.run(["apt-get", "install", "-y", "-q", "zstd"], check=False)
+    if subprocess.run(["apt-get", "install", "-y", "-q", "zstd"], check=False).returncode != 0:
+        # RunPod 等はイメージの apt 索引が空のことがある → update してリトライ
+        subprocess.run(["apt-get", "-qq", "update"], check=False)
+        subprocess.run(["apt-get", "install", "-y", "-q", "zstd"], check=False)
 
 os.makedirs(os.path.dirname(BUNDLE_PATH), exist_ok=True)
 print(f"bundle 作成中: {BUNDLE_PATH}")
