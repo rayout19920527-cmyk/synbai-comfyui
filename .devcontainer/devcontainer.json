@@ -7,8 +7,8 @@
 	"features": {
 		"ghcr.io/devcontainers/features/github-cli:1": {}
 	},
-	// ノート生成・検証に使う最小限のパッケージ
-	"postCreateCommand": "pip install --no-cache-dir nbformat pyflakes jupyter ipykernel requests",
+	// ノート生成・検証に使う最小限のパッケージ + Claude Code CLI
+	"postCreateCommand": "pip install --no-cache-dir nbformat pyflakes jupyter ipykernel requests && curl -fsSL https://claude.ai/install.sh | bash",
 	"customizations": {
 		"vscode": {
 			"extensions": [
