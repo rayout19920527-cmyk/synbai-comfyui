@@ -18,3 +18,6 @@ Krea2/
 *.ckpt
 *.pt
 *.gguf
+
+# RunPod API key (never commit)
+.runpod_key
