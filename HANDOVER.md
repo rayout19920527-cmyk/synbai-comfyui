@@ -1,7 +1,7 @@
 # SYNBAI Unified Colab & Android アプリ 引き継ぎドキュメント（HANDOVER）
 
 最終更新: **2026-12-06**  
-対象リポジトリ: `https://github.com/rayout19920527-cmyk/synbai-comfyui`（Private / ブランチ `master`）
+対象リポジトリ: `https://github.com/rayout19920527-cmyk/synbai-comfyui`（Public / ブランチ `master`）
 
 ---
 
@@ -81,7 +81,7 @@
 
 ### 3.1 リポジトリ & ローカル環境
 - **Git リポジトリ**: `C:\Users\user\OneDrive\Desktop\synbai-comfyui-20260828T131834Z-1-001\synbai-comfyui`
-  - リモート `origin`: `https://github.com/rayout19920527-cmyk/synbai-comfyui.git`（Private / `master`）
+  - リモート `origin`: `https://github.com/rayout19920527-cmyk/synbai-comfyui.git`（Public / `master`）
   - 最新コミット（本ファイル追加前）: `3d87d90`（`gh auth status` で `rayout19920527-cmyk` ログイン済み）
   - ステージ済み全ファイル秘密情報スキャン: `SECRET_HITS=0`
 - **Android ローカルビルド環境**: `C:\synbai_h3_app\`

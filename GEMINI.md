@@ -3,7 +3,7 @@
 このファイルは `synbai-comfyui` プロジェクト固有のルールを定義します（`~/.gemini/GEMINI.md` を補完します）。
 
 ## Git / GitHub 運用ルール
-- **リポジトリ**: `https://github.com/rayout19920527-cmyk/synbai-comfyui`（Private / ブランチ `master`）
+- **リポジトリ**: `https://github.com/rayout19920527-cmyk/synbai-comfyui`（Public / ブランチ `master`）
 - **節目ごとの自動 commit & push**:
   - 機能追加・不具合修正・ノート再生成・Android アプリ改修など、**作業の節目（テスト・ビルド検証完了時）ごとに必ず `git commit` と `git push` を行う**こと。
 - **Android アプリソース同期**:
