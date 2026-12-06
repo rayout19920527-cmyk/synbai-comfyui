@@ -1,0 +1,13 @@
+.gradle/
+build/
+*/build/
+local.properties
+tools/jdk17/
+tools/android-sdk/
+tools/gradle-8.11.1/
+tools/downloads/
+tools/*.jks
+tools/signing.properties
+dist/
+*.iml
+.idea/

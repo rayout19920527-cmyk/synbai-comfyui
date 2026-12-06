@@ -21,3 +21,32 @@ Krea2/
 
 # RunPod API key (never commit)
 .runpod_key
+
+# 秘密情報・署名鍵・認証トークン（コミット厳禁）
+.env
+*.env
+token.txt
+openrouter_key.txt
+endpoint.enc
+signing.properties
+local.properties
+*.jks
+*.keystore
+
+# 大容量画像データセット・旧バックアップ・一時ファイル
+_*_dataset/
+_bak_*/
+err.txt
+*.apk
+*.tar.zst
+
+# Android アプリ ビルド成果物・ポータブル SDK/JDK
+android_app/.gradle/
+android_app/.kotlin/
+android_app/**/build/
+android_app/dist/
+android_app/tools/jdk*/
+android_app/tools/android-sdk*/
+android_app/tools/gradle*/
+android_app/tools/downloads/
+android_app/tools/.gradle-home/

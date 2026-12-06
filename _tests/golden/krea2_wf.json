@@ -1,0 +1,1838 @@
+{
+ "P10_vignette_on": {
+  "negative": "blurry, lowres, pixelated, low quality, worst quality, jpeg artifacts, out of focus, plastic skin, old, aged, mature, elderly, middle-aged, wrinkles, wrinkled skin, sagging skin, old face",
+  "prompt": "a youthful Japanese girl around 21 years old, fresh young face, a woman. photorealistic, candid amateur photo, bright airy daylight flooding in through large windows, evenly lit with no dark shadows, bright well-lit background, matte skin with true-to-life skin texture and visible pores, natural muted colors, low contrast, moderate depth of field with the background still readable, slight sensor noise, realistic fabric texture, not illustration, not airbrushed, no studio retouching",
+  "scene_type": "solo"
+ },
+ "P1_default": {
+  "negative": "blurry, lowres, pixelated, low quality, worst quality, jpeg artifacts, out of focus, plastic skin, old, aged, mature, elderly, middle-aged, wrinkles, wrinkled skin, sagging skin, old face",
+  "prompt": "a youthful Japanese girl around 21 years old, fresh young face, a woman in a cotton dress. photorealistic, candid amateur photo, bright airy daylight flooding in through large windows, evenly lit with no dark shadows, bright well-lit background, matte skin with true-to-life skin texture and visible pores, natural muted colors, low contrast, moderate depth of field with the background still readable, slight sensor noise, realistic fabric texture, not illustration, not airbrushed, no studio retouching",
+  "scene_type": "solo"
+ },
+ "P2_idol": {
+  "negative": "blurry, lowres, pixelated, low quality, worst quality, jpeg artifacts, out of focus, plastic skin, old, aged, mature, elderly, middle-aged, wrinkles, wrinkled skin, sagging skin, old face",
+  "prompt": "a youthful Japanese girl around 21 years old, fresh young face, large expressive eyes with bright catchlights, small delicate nose, small soft lips with a gentle smile, subtle pink blush on the cheeks, youthful rounded face, a woman in a cotton dress. idol gravure photobook quality, natural skin texture with visible fine pores, subtle skin tone unevenness, slight sensor noise, bright catchlights in the eyes, soft directional light, delicate makeup, shot on a fast prime lens, shallow depth of field with soft background bokeh, filmic tonality with gently rolled-off highlights, crisp focus on the face, not airbrushed, not retouched",
+  "scene_type": "solo"
+ },
+ "P3_camera": {
+  "negative": "blurry, lowres, pixelated, low quality, worst quality, jpeg artifacts, out of focus, plastic skin, old, aged, mature, elderly, middle-aged, wrinkles, wrinkled skin, sagging skin, old face, high angle, looking down at her, overhead view, top-down shot, cropped body, close-up, bust shot, head and shoulders only, cut-off legs, cut-off feet",
+  "prompt": "photographed from below at floor level, the lens aimed upward at her, she is seen from beneath her eye line, her entire body fits inside the frame from the top of her head down to her feet, a wide head-to-toe framing with space around her, a youthful Japanese girl around 21 years old, fresh young face, a woman in a cotton dress. photorealistic, candid amateur photo, bright airy daylight flooding in through large windows, evenly lit with no dark shadows, bright well-lit background, matte skin with true-to-life skin texture and visible pores, natural muted colors, low contrast, moderate depth of field with the background still readable, slight sensor noise, realistic fabric texture, not illustration, not airbrushed, no studio retouching. Anatomically correct human body with natural proportions, exactly five fingers with correct length graduation, thumb shortest, middle finger longest, symmetric limbs, proper joint articulation, no extra or fused body parts. accurate fingers, correct number of fingers, five fingers per hand",
+  "scene_type": "solo"
+ },
+ "P4_gloss_stripped": {
+  "negative": "blurry, lowres, pixelated, low quality, worst quality, jpeg artifacts, out of focus, plastic skin, old, aged, mature, elderly, middle-aged, wrinkles, wrinkled skin, sagging skin, old face",
+  "prompt": "a youthful Japanese girl around 21 years old, fresh young face, a woman with skin. photorealistic, candid amateur photo, bright airy daylight flooding in through large windows, evenly lit with no dark shadows, bright well-lit background, matte skin with true-to-life skin texture and visible pores, natural muted colors, low contrast, moderate depth of field with the background still readable, slight sensor noise, realistic fabric texture, not illustration, not airbrushed, no studio retouching",
+  "scene_type": "solo"
+ },
+ "P5_gloss_allowed": {
+  "negative": "blurry, lowres, pixelated, low quality, worst quality, jpeg artifacts, out of focus, plastic skin, old, aged, mature, elderly, middle-aged, wrinkles, wrinkled skin, sagging skin, old face",
+  "prompt": "a youthful Japanese girl around 21 years old, fresh young face, a woman with shiny oily skin. photorealistic, candid amateur photo, bright airy daylight flooding in through large windows, evenly lit with no dark shadows, bright well-lit background, matte skin with true-to-life skin texture and visible pores, natural muted colors, low contrast, moderate depth of field with the background still readable, slight sensor noise, realistic fabric texture, not illustration, not airbrushed, no studio retouching",
+  "scene_type": "solo"
+ },
+ "P6_age33": {
+  "negative": "blurry, lowres, pixelated, low quality, worst quality, jpeg artifacts, out of focus, plastic skin, childish face, baby face, teenager, underage",
+  "prompt": "a Japanese woman around 33 years old, refined mature adult face, a woman in a cotton dress. photorealistic, candid amateur photo, bright airy daylight flooding in through large windows, evenly lit with no dark shadows, bright well-lit background, matte skin with true-to-life skin texture and visible pores, natural muted colors, low contrast, moderate depth of field with the background still readable, slight sensor noise, realistic fabric texture, not illustration, not airbrushed, no studio retouching",
+  "scene_type": "solo"
+ },
+ "P7_photoreal_flat": {
+  "negative": "blurry, lowres, pixelated, low quality, worst quality, jpeg artifacts, out of focus, plastic skin, old, aged, mature, elderly, middle-aged, wrinkles, wrinkled skin, sagging skin, old face",
+  "prompt": "a youthful Japanese girl around 21 years old, fresh young face, a woman in a cotton dress. photorealistic, candid amateur photo, bright airy daylight flooding in through large windows, evenly lit with no dark shadows, bright well-lit background, matte skin with true-to-life skin texture and visible pores, natural muted colors, low contrast, moderate depth of field with the background still readable, slight sensor noise, realistic fabric texture, not illustration, not airbrushed, no studio retouching",
+  "scene_type": "solo"
+ },
+ "P8_adherence_pubic": {
+  "negative": "blurry, lowres, pixelated, low quality, worst quality, jpeg artifacts, out of focus, plastic skin, old, aged, mature, elderly, middle-aged, wrinkles, wrinkled skin, sagging skin, old face, shaved pubic area, hairless pubic area, smooth bare vulva",
+  "prompt": "a youthful Japanese girl around 21 years old, fresh young face, a nude woman with thick pubic hair. photorealistic, candid amateur photo, bright airy daylight flooding in through large windows, evenly lit with no dark shadows, bright well-lit background, matte skin with true-to-life skin texture and visible pores, natural muted colors, low contrast, moderate depth of field with the background still readable, slight sensor noise, realistic fabric texture, not illustration, not airbrushed, no studio retouching. thick natural dark pubic hair, full untrimmed bush, realistic body hair",
+  "scene_type": "solo"
+ },
+ "P9_face_trigger": {
+  "negative": "blurry, lowres, pixelated, low quality, worst quality, jpeg artifacts, out of focus, plastic skin, old, aged, mature, elderly, middle-aged, wrinkles, wrinkled skin, sagging skin, old face",
+  "prompt": "mika, a youthful Japanese girl around 21 years old, fresh young face, a woman. photorealistic, candid amateur photo, bright airy daylight flooding in through large windows, evenly lit with no dark shadows, bright well-lit background, matte skin with true-to-life skin texture and visible pores, natural muted colors, low contrast, moderate depth of field with the background still readable, slight sensor noise, realistic fabric texture, not illustration, not airbrushed, no studio retouching",
+  "scene_type": "solo"
+ },
+ "W1_default": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "redcraftKREA2RedMix_krea2Edition.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "4",
+     0
+    ],
+    "model": [
+     "1",
+     0
+    ],
+    "negative": [
+     "7",
+     0
+    ],
+    "positive": [
+     "8",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 1234567,
+    "steps": 12
+   }
+  },
+  "11": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "10",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "12": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "krea2/image",
+    "images": [
+     "fd",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen3vl_4b_fp8_scaled.safetensors",
+    "type": "krea2"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "qwen_image_vae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1280,
+    "width": 1024
+   }
+  },
+  "5": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a woman"
+   }
+  },
+  "6": {
+   "class_type": "ConditioningKrea2Rebalance",
+   "inputs": {
+    "conditioning": [
+     "5",
+     0
+    ],
+    "multiplier": 1.0,
+    "per_layer_weights": "1.0,1.0,1.0,1.0,1.0,1.0,1.0,2.5,5.0,1.1,4.0,1.0"
+   }
+  },
+  "7": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "neg"
+   }
+  },
+  "8": {
+   "class_type": "SeedVarianceEnhancerKrea2Turbo",
+   "inputs": {
+    "auto_strength_factor": 1.0,
+    "conditioning": [
+     "6",
+     0
+    ],
+    "log_to_console": false,
+    "mask_percent": 0.0,
+    "mask_starts_at": "beginning",
+    "noise_insert": "noise on beginning steps",
+    "randomize_percent": 50.0,
+    "seed": 1234567,
+    "steps_switchover_percent": 25,
+    "strength": 10.0
+   }
+  },
+  "fd": {
+   "class_type": "FaceDetailer",
+   "inputs": {
+    "bbox_crop_factor": 3.0,
+    "bbox_detector": [
+     "fd_bbox",
+     0
+    ],
+    "bbox_dilation": 10,
+    "bbox_threshold": 0.5,
+    "cfg": 1.0,
+    "clip": [
+     "2",
+     0
+    ],
+    "cycle": 1,
+    "denoise": 0.25,
+    "drop_size": 10,
+    "feather": 40,
+    "force_inpaint": false,
+    "guide_size": 512,
+    "guide_size_for": true,
+    "image": [
+     "11",
+     0
+    ],
+    "inpaint_model": false,
+    "max_size": 1024,
+    "model": [
+     "1",
+     0
+    ],
+    "negative": [
+     "7",
+     0
+    ],
+    "noise_mask": false,
+    "noise_mask_feather": 40,
+    "positive": [
+     "6",
+     0
+    ],
+    "sam_bbox_expansion": 0,
+    "sam_detection_hint": "center-1",
+    "sam_dilation": 0,
+    "sam_mask_hint_threshold": 0.7,
+    "sam_mask_hint_use_negative": "False",
+    "sam_threshold": 0.93,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 1234567,
+    "steps": 9,
+    "vae": [
+     "3",
+     0
+    ],
+    "wildcard": ""
+   }
+  },
+  "fd_bbox": {
+   "class_type": "UltralyticsDetectorProvider",
+   "inputs": {
+    "model_name": "bbox/face_yolov8m.pt"
+   }
+  }
+ },
+ "W2_no_2pass": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "redcraftKREA2RedMix_krea2Edition.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "4",
+     0
+    ],
+    "model": [
+     "1",
+     0
+    ],
+    "negative": [
+     "7",
+     0
+    ],
+    "positive": [
+     "8",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 1234567,
+    "steps": 12
+   }
+  },
+  "11": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "10",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "12": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "krea2/image",
+    "images": [
+     "fd",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen3vl_4b_fp8_scaled.safetensors",
+    "type": "krea2"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "qwen_image_vae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1280,
+    "width": 1024
+   }
+  },
+  "5": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a woman"
+   }
+  },
+  "6": {
+   "class_type": "ConditioningKrea2Rebalance",
+   "inputs": {
+    "conditioning": [
+     "5",
+     0
+    ],
+    "multiplier": 1.0,
+    "per_layer_weights": "1.0,1.0,1.0,1.0,1.0,1.0,1.0,2.5,5.0,1.1,4.0,1.0"
+   }
+  },
+  "7": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "neg"
+   }
+  },
+  "8": {
+   "class_type": "SeedVarianceEnhancerKrea2Turbo",
+   "inputs": {
+    "auto_strength_factor": 1.0,
+    "conditioning": [
+     "6",
+     0
+    ],
+    "log_to_console": false,
+    "mask_percent": 0.0,
+    "mask_starts_at": "beginning",
+    "noise_insert": "noise on beginning steps",
+    "randomize_percent": 50.0,
+    "seed": 1234567,
+    "steps_switchover_percent": 25,
+    "strength": 10.0
+   }
+  },
+  "fd": {
+   "class_type": "FaceDetailer",
+   "inputs": {
+    "bbox_crop_factor": 3.0,
+    "bbox_detector": [
+     "fd_bbox",
+     0
+    ],
+    "bbox_dilation": 10,
+    "bbox_threshold": 0.5,
+    "cfg": 1.0,
+    "clip": [
+     "2",
+     0
+    ],
+    "cycle": 1,
+    "denoise": 0.25,
+    "drop_size": 10,
+    "feather": 40,
+    "force_inpaint": false,
+    "guide_size": 512,
+    "guide_size_for": true,
+    "image": [
+     "11",
+     0
+    ],
+    "inpaint_model": false,
+    "max_size": 1024,
+    "model": [
+     "1",
+     0
+    ],
+    "negative": [
+     "7",
+     0
+    ],
+    "noise_mask": false,
+    "noise_mask_feather": 40,
+    "positive": [
+     "6",
+     0
+    ],
+    "sam_bbox_expansion": 0,
+    "sam_detection_hint": "center-1",
+    "sam_dilation": 0,
+    "sam_mask_hint_threshold": 0.7,
+    "sam_mask_hint_use_negative": "False",
+    "sam_threshold": 0.93,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 1234567,
+    "steps": 9,
+    "vae": [
+     "3",
+     0
+    ],
+    "wildcard": ""
+   }
+  },
+  "fd_bbox": {
+   "class_type": "UltralyticsDetectorProvider",
+   "inputs": {
+    "model_name": "bbox/face_yolov8m.pt"
+   }
+  }
+ },
+ "W3_no_facedetailer": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "redcraftKREA2RedMix_krea2Edition.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "4",
+     0
+    ],
+    "model": [
+     "1",
+     0
+    ],
+    "negative": [
+     "7",
+     0
+    ],
+    "positive": [
+     "8",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 1234567,
+    "steps": 12
+   }
+  },
+  "11": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "10",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "12": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "krea2/image",
+    "images": [
+     "11",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen3vl_4b_fp8_scaled.safetensors",
+    "type": "krea2"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "qwen_image_vae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1280,
+    "width": 1024
+   }
+  },
+  "5": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a woman"
+   }
+  },
+  "6": {
+   "class_type": "ConditioningKrea2Rebalance",
+   "inputs": {
+    "conditioning": [
+     "5",
+     0
+    ],
+    "multiplier": 1.0,
+    "per_layer_weights": "1.0,1.0,1.0,1.0,1.0,1.0,1.0,2.5,5.0,1.1,4.0,1.0"
+   }
+  },
+  "7": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "neg"
+   }
+  },
+  "8": {
+   "class_type": "SeedVarianceEnhancerKrea2Turbo",
+   "inputs": {
+    "auto_strength_factor": 1.0,
+    "conditioning": [
+     "6",
+     0
+    ],
+    "log_to_console": false,
+    "mask_percent": 0.0,
+    "mask_starts_at": "beginning",
+    "noise_insert": "noise on beginning steps",
+    "randomize_percent": 50.0,
+    "seed": 1234567,
+    "steps_switchover_percent": 25,
+    "strength": 10.0
+   }
+  }
+ },
+ "W4_lora_stack": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "redcraftKREA2RedMix_krea2Edition.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "4",
+     0
+    ],
+    "model": [
+     "24",
+     0
+    ],
+    "negative": [
+     "7",
+     0
+    ],
+    "positive": [
+     "8",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 1234567,
+    "steps": 12
+   }
+  },
+  "11": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "10",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "12": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "krea2/image",
+    "images": [
+     "fd",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen3vl_4b_fp8_scaled.safetensors",
+    "type": "krea2"
+   }
+  },
+  "20": {
+   "class_type": "LoraLoaderModelOnly",
+   "inputs": {
+    "lora_name": "krea2/Krea2-realism-V1.safetensors",
+    "model": [
+     "1",
+     0
+    ],
+    "strength_model": 0.7
+   }
+  },
+  "21": {
+   "class_type": "LoraLoaderModelOnly",
+   "inputs": {
+    "lora_name": "krea2/Detailer-KREA2.safetensors",
+    "model": [
+     "20",
+     0
+    ],
+    "strength_model": 0.4
+   }
+  },
+  "22": {
+   "class_type": "LoraLoaderModelOnly",
+   "inputs": {
+    "lora_name": "krea2/face/mika_krea2_rank32_s3000.safetensors",
+    "model": [
+     "21",
+     0
+    ],
+    "strength_model": 0.8
+   }
+  },
+  "23": {
+   "class_type": "LoraLoaderModelOnly",
+   "inputs": {
+    "lora_name": "krea2/pose/k2-herpov-v2.safetensors",
+    "model": [
+     "22",
+     0
+    ],
+    "strength_model": 0.6
+   }
+  },
+  "24": {
+   "class_type": "LoraLoaderModelOnly",
+   "inputs": {
+    "lora_name": "krea2/face/kira-krea2-face.safetensors",
+    "model": [
+     "23",
+     0
+    ],
+    "strength_model": 0.5
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "qwen_image_vae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1280,
+    "width": 1024
+   }
+  },
+  "5": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a woman"
+   }
+  },
+  "6": {
+   "class_type": "ConditioningKrea2Rebalance",
+   "inputs": {
+    "conditioning": [
+     "5",
+     0
+    ],
+    "multiplier": 1.0,
+    "per_layer_weights": "1.0,1.0,1.0,1.0,1.0,1.0,1.0,2.5,5.0,1.1,4.0,1.0"
+   }
+  },
+  "7": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "neg"
+   }
+  },
+  "8": {
+   "class_type": "SeedVarianceEnhancerKrea2Turbo",
+   "inputs": {
+    "auto_strength_factor": 1.0,
+    "conditioning": [
+     "6",
+     0
+    ],
+    "log_to_console": false,
+    "mask_percent": 0.0,
+    "mask_starts_at": "beginning",
+    "noise_insert": "noise on beginning steps",
+    "randomize_percent": 50.0,
+    "seed": 1234567,
+    "steps_switchover_percent": 25,
+    "strength": 10.0
+   }
+  },
+  "fd": {
+   "class_type": "FaceDetailer",
+   "inputs": {
+    "bbox_crop_factor": 3.0,
+    "bbox_detector": [
+     "fd_bbox",
+     0
+    ],
+    "bbox_dilation": 10,
+    "bbox_threshold": 0.5,
+    "cfg": 1.0,
+    "clip": [
+     "2",
+     0
+    ],
+    "cycle": 1,
+    "denoise": 0.25,
+    "drop_size": 10,
+    "feather": 40,
+    "force_inpaint": false,
+    "guide_size": 512,
+    "guide_size_for": true,
+    "image": [
+     "11",
+     0
+    ],
+    "inpaint_model": false,
+    "max_size": 1024,
+    "model": [
+     "24",
+     0
+    ],
+    "negative": [
+     "7",
+     0
+    ],
+    "noise_mask": false,
+    "noise_mask_feather": 40,
+    "positive": [
+     "6",
+     0
+    ],
+    "sam_bbox_expansion": 0,
+    "sam_detection_hint": "center-1",
+    "sam_dilation": 0,
+    "sam_mask_hint_threshold": 0.7,
+    "sam_mask_hint_use_negative": "False",
+    "sam_threshold": 0.93,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 1234567,
+    "steps": 9,
+    "vae": [
+     "3",
+     0
+    ],
+    "wildcard": ""
+   }
+  },
+  "fd_bbox": {
+   "class_type": "UltralyticsDetectorProvider",
+   "inputs": {
+    "model_name": "bbox/face_yolov8m.pt"
+   }
+  }
+ },
+ "W4b_lora_missing": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "redcraftKREA2RedMix_krea2Edition.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "4",
+     0
+    ],
+    "model": [
+     "1",
+     0
+    ],
+    "negative": [
+     "7",
+     0
+    ],
+    "positive": [
+     "8",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 1234567,
+    "steps": 12
+   }
+  },
+  "11": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "10",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "12": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "krea2/image",
+    "images": [
+     "fd",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen3vl_4b_fp8_scaled.safetensors",
+    "type": "krea2"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "qwen_image_vae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1280,
+    "width": 1024
+   }
+  },
+  "5": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a woman"
+   }
+  },
+  "6": {
+   "class_type": "ConditioningKrea2Rebalance",
+   "inputs": {
+    "conditioning": [
+     "5",
+     0
+    ],
+    "multiplier": 1.0,
+    "per_layer_weights": "1.0,1.0,1.0,1.0,1.0,1.0,1.0,2.5,5.0,1.1,4.0,1.0"
+   }
+  },
+  "7": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "neg"
+   }
+  },
+  "8": {
+   "class_type": "SeedVarianceEnhancerKrea2Turbo",
+   "inputs": {
+    "auto_strength_factor": 1.0,
+    "conditioning": [
+     "6",
+     0
+    ],
+    "log_to_console": false,
+    "mask_percent": 0.0,
+    "mask_starts_at": "beginning",
+    "noise_insert": "noise on beginning steps",
+    "randomize_percent": 50.0,
+    "seed": 1234567,
+    "steps_switchover_percent": 25,
+    "strength": 10.0
+   }
+  },
+  "fd": {
+   "class_type": "FaceDetailer",
+   "inputs": {
+    "bbox_crop_factor": 3.0,
+    "bbox_detector": [
+     "fd_bbox",
+     0
+    ],
+    "bbox_dilation": 10,
+    "bbox_threshold": 0.5,
+    "cfg": 1.0,
+    "clip": [
+     "2",
+     0
+    ],
+    "cycle": 1,
+    "denoise": 0.25,
+    "drop_size": 10,
+    "feather": 40,
+    "force_inpaint": false,
+    "guide_size": 512,
+    "guide_size_for": true,
+    "image": [
+     "11",
+     0
+    ],
+    "inpaint_model": false,
+    "max_size": 1024,
+    "model": [
+     "1",
+     0
+    ],
+    "negative": [
+     "7",
+     0
+    ],
+    "noise_mask": false,
+    "noise_mask_feather": 40,
+    "positive": [
+     "6",
+     0
+    ],
+    "sam_bbox_expansion": 0,
+    "sam_detection_hint": "center-1",
+    "sam_dilation": 0,
+    "sam_mask_hint_threshold": 0.7,
+    "sam_mask_hint_use_negative": "False",
+    "sam_threshold": 0.93,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 1234567,
+    "steps": 9,
+    "vae": [
+     "3",
+     0
+    ],
+    "wildcard": ""
+   }
+  },
+  "fd_bbox": {
+   "class_type": "UltralyticsDetectorProvider",
+   "inputs": {
+    "model_name": "bbox/face_yolov8m.pt"
+   }
+  }
+ },
+ "W5_act_scene": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "redcraftKREA2RedMix_krea2Edition.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "4",
+     0
+    ],
+    "model": [
+     "20",
+     0
+    ],
+    "negative": [
+     "7",
+     0
+    ],
+    "positive": [
+     "8",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 1234567,
+    "steps": 12
+   }
+  },
+  "11": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "10",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "12": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "krea2/image",
+    "images": [
+     "fd",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen3vl_4b_fp8_scaled.safetensors",
+    "type": "krea2"
+   }
+  },
+  "20": {
+   "class_type": "LoraLoaderModelOnly",
+   "inputs": {
+    "lora_name": "krea2/face/mika_krea2_rank32_s3000.safetensors",
+    "model": [
+     "1",
+     0
+    ],
+    "strength_model": 0.4
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "qwen_image_vae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1280,
+    "width": 1024
+   }
+  },
+  "5": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a woman"
+   }
+  },
+  "6": {
+   "class_type": "ConditioningKrea2Rebalance",
+   "inputs": {
+    "conditioning": [
+     "5",
+     0
+    ],
+    "multiplier": 1.0,
+    "per_layer_weights": "1.0,1.0,1.0,1.0,1.0,1.0,1.0,2.5,5.0,1.1,4.0,1.0"
+   }
+  },
+  "7": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "neg"
+   }
+  },
+  "8": {
+   "class_type": "SeedVarianceEnhancerKrea2Turbo",
+   "inputs": {
+    "auto_strength_factor": 1.0,
+    "conditioning": [
+     "6",
+     0
+    ],
+    "log_to_console": false,
+    "mask_percent": 0.0,
+    "mask_starts_at": "beginning",
+    "noise_insert": "noise on beginning steps",
+    "randomize_percent": 50.0,
+    "seed": 1234567,
+    "steps_switchover_percent": 25,
+    "strength": 10.0
+   }
+  },
+  "fd": {
+   "class_type": "FaceDetailer",
+   "inputs": {
+    "bbox_crop_factor": 3.0,
+    "bbox_detector": [
+     "fd_bbox",
+     0
+    ],
+    "bbox_dilation": 10,
+    "bbox_threshold": 0.5,
+    "cfg": 1.0,
+    "clip": [
+     "2",
+     0
+    ],
+    "cycle": 1,
+    "denoise": 0.25,
+    "drop_size": 10,
+    "feather": 40,
+    "force_inpaint": false,
+    "guide_size": 512,
+    "guide_size_for": true,
+    "image": [
+     "11",
+     0
+    ],
+    "inpaint_model": false,
+    "max_size": 1024,
+    "model": [
+     "fd_face0",
+     0
+    ],
+    "negative": [
+     "7",
+     0
+    ],
+    "noise_mask": false,
+    "noise_mask_feather": 40,
+    "positive": [
+     "6",
+     0
+    ],
+    "sam_bbox_expansion": 0,
+    "sam_detection_hint": "center-1",
+    "sam_dilation": 0,
+    "sam_mask_hint_threshold": 0.7,
+    "sam_mask_hint_use_negative": "False",
+    "sam_threshold": 0.93,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 1234567,
+    "steps": 9,
+    "vae": [
+     "3",
+     0
+    ],
+    "wildcard": ""
+   }
+  },
+  "fd_bbox": {
+   "class_type": "UltralyticsDetectorProvider",
+   "inputs": {
+    "model_name": "bbox/face_yolov8m.pt"
+   }
+  },
+  "fd_face0": {
+   "class_type": "LoraLoaderModelOnly",
+   "inputs": {
+    "lora_name": "krea2/face/mika_krea2_rank32_s3000.safetensors",
+    "model": [
+     "20",
+     0
+    ],
+    "strength_model": 0.4
+   }
+  }
+ },
+ "W6_img2img": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "redcraftKREA2RedMix_krea2Edition.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 0.5,
+    "latent_image": [
+     "img2img_enc",
+     0
+    ],
+    "model": [
+     "1",
+     0
+    ],
+    "negative": [
+     "7",
+     0
+    ],
+    "positive": [
+     "8",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 1234567,
+    "steps": 12
+   }
+  },
+  "11": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "10",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "12": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "krea2/image",
+    "images": [
+     "fd",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen3vl_4b_fp8_scaled.safetensors",
+    "type": "krea2"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "qwen_image_vae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1280,
+    "width": 1024
+   }
+  },
+  "5": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a woman"
+   }
+  },
+  "6": {
+   "class_type": "ConditioningKrea2Rebalance",
+   "inputs": {
+    "conditioning": [
+     "5",
+     0
+    ],
+    "multiplier": 1.0,
+    "per_layer_weights": "1.0,1.0,1.0,1.0,1.0,1.0,1.0,2.5,5.0,1.1,4.0,1.0"
+   }
+  },
+  "7": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "neg"
+   }
+  },
+  "8": {
+   "class_type": "SeedVarianceEnhancerKrea2Turbo",
+   "inputs": {
+    "auto_strength_factor": 1.0,
+    "conditioning": [
+     "6",
+     0
+    ],
+    "log_to_console": false,
+    "mask_percent": 0.0,
+    "mask_starts_at": "beginning",
+    "noise_insert": "noise on beginning steps",
+    "randomize_percent": 50.0,
+    "seed": 1234567,
+    "steps_switchover_percent": 25,
+    "strength": 10.0
+   }
+  },
+  "fd": {
+   "class_type": "FaceDetailer",
+   "inputs": {
+    "bbox_crop_factor": 3.0,
+    "bbox_detector": [
+     "fd_bbox",
+     0
+    ],
+    "bbox_dilation": 10,
+    "bbox_threshold": 0.5,
+    "cfg": 1.0,
+    "clip": [
+     "2",
+     0
+    ],
+    "cycle": 1,
+    "denoise": 0.25,
+    "drop_size": 10,
+    "feather": 40,
+    "force_inpaint": false,
+    "guide_size": 512,
+    "guide_size_for": true,
+    "image": [
+     "11",
+     0
+    ],
+    "inpaint_model": false,
+    "max_size": 1024,
+    "model": [
+     "1",
+     0
+    ],
+    "negative": [
+     "7",
+     0
+    ],
+    "noise_mask": false,
+    "noise_mask_feather": 40,
+    "positive": [
+     "6",
+     0
+    ],
+    "sam_bbox_expansion": 0,
+    "sam_detection_hint": "center-1",
+    "sam_dilation": 0,
+    "sam_mask_hint_threshold": 0.7,
+    "sam_mask_hint_use_negative": "False",
+    "sam_threshold": 0.93,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 1234567,
+    "steps": 9,
+    "vae": [
+     "3",
+     0
+    ],
+    "wildcard": ""
+   }
+  },
+  "fd_bbox": {
+   "class_type": "UltralyticsDetectorProvider",
+   "inputs": {
+    "model_name": "bbox/face_yolov8m.pt"
+   }
+  },
+  "img2img_enc": {
+   "class_type": "VAEEncode",
+   "inputs": {
+    "pixels": [
+     "img2img_scale",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "img2img_load": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "krea2_ref_1.png"
+   }
+  },
+  "img2img_scale": {
+   "class_type": "ImageScale",
+   "inputs": {
+    "crop": "center",
+    "height": 1280,
+    "image": [
+     "img2img_load",
+     0
+    ],
+    "upscale_method": "lanczos",
+    "width": 1024
+   }
+  }
+ },
+ "W7_fast": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "redcraftKREA2RedMix_krea2Edition.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "4",
+     0
+    ],
+    "model": [
+     "1",
+     0
+    ],
+    "negative": [
+     "7",
+     0
+    ],
+    "positive": [
+     "8",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 1234567,
+    "steps": 8
+   }
+  },
+  "11": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "10",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "12": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "krea2/image",
+    "images": [
+     "11",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen3vl_4b_fp8_scaled.safetensors",
+    "type": "krea2"
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "qwen_image_vae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1280,
+    "width": 1024
+   }
+  },
+  "5": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a woman"
+   }
+  },
+  "6": {
+   "class_type": "ConditioningKrea2Rebalance",
+   "inputs": {
+    "conditioning": [
+     "5",
+     0
+    ],
+    "multiplier": 1.0,
+    "per_layer_weights": "1.0,1.0,1.0,1.0,1.0,1.0,1.0,2.5,5.0,1.1,4.0,1.0"
+   }
+  },
+  "7": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "neg"
+   }
+  },
+  "8": {
+   "class_type": "SeedVarianceEnhancerKrea2Turbo",
+   "inputs": {
+    "auto_strength_factor": 1.0,
+    "conditioning": [
+     "6",
+     0
+    ],
+    "log_to_console": false,
+    "mask_percent": 0.0,
+    "mask_starts_at": "beginning",
+    "noise_insert": "noise on beginning steps",
+    "randomize_percent": 50.0,
+    "seed": 1234567,
+    "steps_switchover_percent": 25,
+    "strength": 10.0
+   }
+  }
+ },
+ "W8_nsfw_hairvae": {
+  "1": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "redcraftKREA2RedMix_krea2Edition.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "10": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "latent_image": [
+     "4",
+     0
+    ],
+    "model": [
+     "20",
+     0
+    ],
+    "negative": [
+     "7",
+     0
+    ],
+    "positive": [
+     "8",
+     0
+    ],
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 1234567,
+    "steps": 12
+   }
+  },
+  "11": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "10",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   }
+  },
+  "12": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "krea2/image",
+    "images": [
+     "hv_resize",
+     0
+    ]
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen3vl_4b_fp8_scaled.safetensors",
+    "type": "krea2"
+   }
+  },
+  "20": {
+   "class_type": "LoraLoaderModelOnly",
+   "inputs": {
+    "lora_name": "krea2/krea2_nud3.safetensors",
+    "model": [
+     "1",
+     0
+    ],
+    "strength_model": 0.6
+   }
+  },
+  "3": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "qwen_image_vae.safetensors"
+   }
+  },
+  "4": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1280,
+    "width": 1024
+   }
+  },
+  "5": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "a nude woman"
+   }
+  },
+  "6": {
+   "class_type": "ConditioningKrea2Rebalance",
+   "inputs": {
+    "conditioning": [
+     "5",
+     0
+    ],
+    "multiplier": 1.0,
+    "per_layer_weights": "1.0,1.0,1.0,1.0,1.0,1.0,1.0,2.5,5.0,1.1,4.0,1.0"
+   }
+  },
+  "7": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "neg"
+   }
+  },
+  "8": {
+   "class_type": "SeedVarianceEnhancerKrea2Turbo",
+   "inputs": {
+    "auto_strength_factor": 1.0,
+    "conditioning": [
+     "6",
+     0
+    ],
+    "log_to_console": false,
+    "mask_percent": 0.0,
+    "mask_starts_at": "beginning",
+    "noise_insert": "noise on beginning steps",
+    "randomize_percent": 50.0,
+    "seed": 1234567,
+    "steps_switchover_percent": 25,
+    "strength": 10.0
+   }
+  },
+  "fd": {
+   "class_type": "FaceDetailer",
+   "inputs": {
+    "bbox_crop_factor": 3.0,
+    "bbox_detector": [
+     "fd_bbox",
+     0
+    ],
+    "bbox_dilation": 10,
+    "bbox_threshold": 0.5,
+    "cfg": 1.0,
+    "clip": [
+     "2",
+     0
+    ],
+    "cycle": 1,
+    "denoise": 0.25,
+    "drop_size": 10,
+    "feather": 40,
+    "force_inpaint": false,
+    "guide_size": 512,
+    "guide_size_for": true,
+    "image": [
+     "11",
+     0
+    ],
+    "inpaint_model": false,
+    "max_size": 1024,
+    "model": [
+     "20",
+     0
+    ],
+    "negative": [
+     "7",
+     0
+    ],
+    "noise_mask": false,
+    "noise_mask_feather": 40,
+    "positive": [
+     "6",
+     0
+    ],
+    "sam_bbox_expansion": 0,
+    "sam_detection_hint": "center-1",
+    "sam_dilation": 0,
+    "sam_mask_hint_threshold": 0.7,
+    "sam_mask_hint_use_negative": "False",
+    "sam_threshold": 0.93,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "seed": 1234567,
+    "steps": 9,
+    "vae": [
+     "3",
+     0
+    ],
+    "wildcard": ""
+   }
+  },
+  "fd_bbox": {
+   "class_type": "UltralyticsDetectorProvider",
+   "inputs": {
+    "model_name": "bbox/face_yolov8m.pt"
+   }
+  },
+  "hv_dec": {
+   "class_type": "VAEUtils_VAEDecodeTiled",
+   "inputs": {
+    "overlap": 64,
+    "samples": [
+     "hv_enc",
+     0
+    ],
+    "temporal_overlap": 64,
+    "temporal_size": 4096,
+    "tile": true,
+    "tile_size": 512,
+    "upscale": -1,
+    "vae": [
+     "hv_vae",
+     0
+    ]
+   }
+  },
+  "hv_enc": {
+   "class_type": "VAEEncode",
+   "inputs": {
+    "pixels": [
+     "fd",
+     0
+    ],
+    "vae": [
+     "hv_vae",
+     0
+    ]
+   }
+  },
+  "hv_resize": {
+   "class_type": "ImageScaleBy",
+   "inputs": {
+    "image": [
+     "hv_dec",
+     0
+    ],
+    "scale_by": 0.5,
+    "upscale_method": "lanczos"
+   }
+  },
+  "hv_vae": {
+   "class_type": "VAEUtils_CustomVAELoader",
+   "inputs": {
+    "disable_offload": true,
+    "vae_name": "Wan2.1_VAE_upscale2x_imageonly_real_v1.safetensors"
+   }
+  }
+ }
+}

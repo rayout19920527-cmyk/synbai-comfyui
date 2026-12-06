@@ -112,8 +112,7 @@ else:
         _rel = DRIVE_BASE.replace('/content/drive/MyDrive/', '')
         os.makedirs(DRIVE_BASE, exist_ok=True)
         _pull_items = ['session_state.json', 'learned_examples.json', 'distilled_knowledge.json',
-                       'visual_learned_examples.json', 'visual_distilled_knowledge.json', 'market_cache.json',
-                       'yahoo_sold_data.json', 'sold_insights.json', 'sold_img_analysis_cache.json', 'sold_cost_ledger.json']
+                       'visual_learned_examples.json', 'visual_distilled_knowledge.json', 'market_cache.json']
         _rclone_ok = subprocess.run(['which', 'rclone'], capture_output=True).returncode == 0
         if _rclone_ok:
             for _it in _pull_items:

@@ -1,0 +1,465 @@
+{
+  "last_node_id": 14,
+  "last_link_id": 15,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "UNETLoader",
+      "pos": [40, 60],
+      "size": [380, 90],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [1],
+          "slot_index": 0
+        }
+      ],
+      "title": "Diffusion Model (A100/G4=int8_convrot / L4=w4a8 推奨)",
+      "properties": {
+        "Node name for S&R": "UNETLoader"
+      },
+      "widgets_values": [
+        "minimax_h3_image_pruned_int8_convrot.safetensors",
+        "default"
+      ]
+    },
+    {
+      "id": 2,
+      "type": "CLIPLoader",
+      "pos": [40, 200],
+      "size": [380, 110],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [5],
+          "slot_index": 0
+        }
+      ],
+      "title": "Text Encoder (Heretic / Stock A/B 切替・type=minimax 固定)",
+      "properties": {
+        "Node name for S&R": "CLIPLoader"
+      },
+      "widgets_values": [
+        "qwen3vl_32b_h3_ultra_uncensored_heretic_int8_convrot.safetensors",
+        "minimax",
+        "default"
+      ]
+    },
+    {
+      "id": 3,
+      "type": "VAELoader",
+      "pos": [40, 360],
+      "size": [380, 65],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "VAE",
+          "type": "VAE",
+          "links": [6, 13],
+          "slot_index": 0
+        }
+      ],
+      "title": "H3-Image 専用 VAE (※動画 VAE と混同不可)",
+      "properties": {
+        "Node name for S&R": "VAELoader"
+      },
+      "widgets_values": [
+        "minimax_h3_image_vae_fp16.safetensors"
+      ]
+    },
+    {
+      "id": 4,
+      "type": "LoraLoaderModelOnly",
+      "pos": [470, 60],
+      "size": [360, 90],
+      "flags": {},
+      "order": 3,
+      "mode": 4,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [2],
+          "slot_index": 0
+        }
+      ],
+      "title": "LoRA Slot 1 (Ctrl+B で有効化 / H3動画LoRAはフィルタLoaderへ差替)",
+      "properties": {
+        "Node name for S&R": "LoraLoaderModelOnly"
+      },
+      "widgets_values": [
+        "lora_slot1.safetensors",
+        0.5
+      ]
+    },
+    {
+      "id": 5,
+      "type": "LoraLoaderModelOnly",
+      "pos": [470, 200],
+      "size": [360, 90],
+      "flags": {},
+      "order": 4,
+      "mode": 4,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [3, 4],
+          "slot_index": 0
+        }
+      ],
+      "title": "LoRA Slot 2 (Ctrl+B で有効化 / 例: 2-step pDMD LoRA 等)",
+      "properties": {
+        "Node name for S&R": "LoraLoaderModelOnly"
+      },
+      "widgets_values": [
+        "lora_slot2.safetensors",
+        0.5
+      ]
+    },
+    {
+      "id": 6,
+      "type": "MiniMaxH3ImageConditioning",
+      "pos": [470, 340],
+      "size": [500, 340],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 5
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 6
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "type": "CONDITIONING",
+          "links": [7],
+          "slot_index": 0
+        },
+        {
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [11],
+          "slot_index": 1
+        }
+      ],
+      "title": "MiniMax H3 Image Conditioning (16MP・PE 無効・長文英語プロンプト推奨)",
+      "properties": {
+        "Node name for S&R": "MiniMaxH3ImageConditioning"
+      },
+      "widgets_values": [
+        "A candid natural-light medium portrait photograph of a 22-year-old Japanese woman sitting comfortably on the edge of an unmade linen bed inside a quiet sunlit Tokyo apartment bedroom in the early morning. She has soft dark brown hair falling loosely over her shoulders with fine stray strands catching the backlight, calm expressive dark eyes looking directly toward the camera with a gentle relaxed smile, and realistic natural skin showing subtle pores, faint collarbone shadows, and natural tonal variation without airbrushed smoothing. She wears a slightly oversized white ribbed cotton knit cardigan draped loosely over a delicate cream camisole. Warm morning sunlight streams through sheer off-white curtains from a tall window on the left, casting soft elongated shadows across pale wooden flooring, a cluttered wooden nightstand with a ceramic mug, and muted neutral walls in the softly blurred background. Captured on a 50mm prime lens on a full-frame camera at f/2.0 with natural shallow depth of field, gentle organic film-like micro-contrast, true-to-life color rendition, clean smooth tonal transitions without digital oversharpening or grainy artifacts, raw unedited documentary photography.",
+        4096,
+        4096
+      ]
+    },
+    {
+      "id": 7,
+      "type": "RandomNoise",
+      "pos": [1010, 60],
+      "size": [320, 82],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "NOISE",
+          "type": "NOISE",
+          "links": [8],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "RandomNoise"
+      },
+      "widgets_values": [
+        42,
+        "randomize"
+      ]
+    },
+    {
+      "id": 8,
+      "type": "SamplerLCM",
+      "pos": [1010, 180],
+      "size": [320, 106],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "SAMPLER",
+          "type": "SAMPLER",
+          "links": [9],
+          "slot_index": 0
+        }
+      ],
+      "title": "SamplerLCM (じゃりじゃり抑制: s_noise=0.9 / s_noise_end=0.9)",
+      "properties": {
+        "Node name for S&R": "SamplerLCM"
+      },
+      "widgets_values": [
+        0.9,
+        0.9,
+        0.0
+      ]
+    },
+    {
+      "id": 9,
+      "type": "BasicScheduler",
+      "pos": [1010, 325],
+      "size": [320, 110],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 3
+        }
+      ],
+      "outputs": [
+        {
+          "name": "SIGMAS",
+          "type": "SIGMAS",
+          "links": [10],
+          "slot_index": 0
+        }
+      ],
+      "title": "BasicScheduler (蒸留 6 steps / 2-step LoRA 時は 2)",
+      "properties": {
+        "Node name for S&R": "BasicScheduler"
+      },
+      "widgets_values": [
+        "simple",
+        6,
+        1.0
+      ]
+    },
+    {
+      "id": 10,
+      "type": "BasicGuider",
+      "pos": [1010, 475],
+      "size": [320, 70],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 4
+        },
+        {
+          "name": "conditioning",
+          "type": "CONDITIONING",
+          "link": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "GUIDER",
+          "type": "GUIDER",
+          "links": [12],
+          "slot_index": 0
+        }
+      ],
+      "title": "BasicGuider (CFG=1.0 蒸留・negative 不要)",
+      "properties": {
+        "Node name for S&R": "BasicGuider"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 11,
+      "type": "SamplerCustomAdvanced",
+      "pos": [1390, 140],
+      "size": [320, 175],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "noise",
+          "type": "NOISE",
+          "link": 8
+        },
+        {
+          "name": "guider",
+          "type": "GUIDER",
+          "link": 12
+        },
+        {
+          "name": "sampler",
+          "type": "SAMPLER",
+          "link": 9
+        },
+        {
+          "name": "sigmas",
+          "type": "SIGMAS",
+          "link": 10
+        },
+        {
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 11
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output",
+          "type": "LATENT",
+          "links": [14],
+          "slot_index": 0
+        },
+        {
+          "name": "denoised_output",
+          "type": "LATENT",
+          "links": [],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SamplerCustomAdvanced"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 12,
+      "type": "VAEDecode",
+      "pos": [1760, 140],
+      "size": [240, 65],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "LATENT",
+          "link": 14
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 13
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [15],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 13,
+      "type": "SaveImage",
+      "pos": [2050, 140],
+      "size": [420, 420],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 15
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "SaveImage"
+      },
+      "widgets_values": [
+        "minimax_h3_image/t2i"
+      ]
+    },
+    {
+      "id": 14,
+      "type": "Note",
+      "pos": [40, 470],
+      "size": [380, 320],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "SYNBAI MiniMax-H3-Image Colab T2I / NSFW ガイド",
+      "properties": {},
+      "widgets_values": [
+        "[Colab 運用] ComfyUI v0.45.0+ / 出力先: MyDrive/synbai/minimax_h3_image/outputs/\n\n1. じゃりじゃり感改善プリセット適用済み:\n   - 解像度: 16MP 基準 (32の倍数)\n     1:1 = 4096x4096 (既定) / 2:3 縦 = 3328x4992 / 3:4 縦 = 3520x4672 / 16:9 横 = 5440x3072\n     ※4MP未満や低解像度はディテールが崩れやすい\n   - サンプラー: SamplerCustomAdvanced + SamplerLCM (s_noise=0.9, s_noise_end=0.9)\n     ※細部を強めつつ終盤だけ抑えたい場合は s_noise=1.1 / s_noise_end=0.9 も有効\n   - プロンプト: 短いタグ羅列より、質感・光・背景・レンズまで描く長文英語が安定\n\n2. GPU別モデル切替 (Node 1 UNETLoader):\n   - A100 / G4 推奨: minimax_h3_image_pruned_int8_convrot.safetensors (~21GB)\n   - L4 24GB 推奨: minimax_h3_image_pruned_w4a8.safetensors (~12.5GB)\n\n3. NSFW 運用ポイント:\n   - Prompt Enhancer (PE) は無害化の主因のため意図的に非搭載\n   - Node 2 で Heretic TE と Stock TE を同一 seed で A/B 比較\n   - 追加 LoRA は MyDrive/synbai/minimax_h3_image/loras/ へ配置\n   - H3 動画 NSFW LoRA 転用時は synbai_minimax_h3_image_video_lora_nsfw.json を使用\n   - 露骨な構図/解剖はベース画像を用意 -> Edit WF で 16MP 仕上げ推奨"
+      ],
+      "color": "#432",
+      "bgcolor": "#653"
+    }
+  ],
+  "links": [
+    [1, 1, 0, 4, 0, "MODEL"],
+    [2, 4, 0, 5, 0, "MODEL"],
+    [3, 5, 0, 9, 0, "MODEL"],
+    [4, 5, 0, 10, 0, "MODEL"],
+    [5, 2, 0, 6, 0, "CLIP"],
+    [6, 3, 0, 6, 1, "VAE"],
+    [7, 6, 0, 10, 1, "CONDITIONING"],
+    [8, 7, 0, 11, 0, "NOISE"],
+    [9, 8, 0, 11, 2, "SAMPLER"],
+    [10, 9, 0, 11, 3, "SIGMAS"],
+    [11, 6, 1, 11, 4, "LATENT"],
+    [12, 10, 0, 11, 1, "GUIDER"],
+    [13, 3, 0, 12, 1, "VAE"],
+    [14, 11, 0, 12, 0, "LATENT"],
+    [15, 12, 0, 13, 0, "IMAGE"]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.65,
+      "offset": [0, 0]
+    }
+  },
+  "version": 0.4
+}
